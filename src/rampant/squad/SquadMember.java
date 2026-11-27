@@ -9,4 +9,7 @@ public interface SquadMember extends UnitController, Routes.Routed{
 
     /** Побежит ли этот юнит, когда отряд отступает: смертники бегают только вперёд, а застрявший занят своим. */
     boolean canRetreat();
+
+    /** Брать ли его в отряд прямо сейчас: занятый перевозкой летает сам по себе. */
+    boolean enlistable();
 }

@@ -19,6 +19,7 @@ public final class Takeover{
 
     public static void sweep(Brain brain){
         boolean ground = brain.uses(Tactic.groundAvoid), air = brain.uses(Tactic.airAvoid);
+        boolean carry = brain.uses(Tactic.transport);
         if(!ground && !air) return;
 
         var units = Groups.unit;
@@ -29,14 +30,20 @@ public final class Takeover{
             UnitController controller = unit.controller();
             if(controller == null) continue;
             Class<?> type = controller.getClass();
+            boolean carrier = carry && unit.type.flying && unit.type.pickupUnits && unit.type.payloadCapacity > 0f
+                && unit instanceof Payloadc;
 
             if(ground && type == GroundAI.class){
                 unit.controller(new RampantGroundAI(brain));
             }else if(ground && type == SuicideAI.class){
                 unit.controller(new RampantSuicideAI(brain));
-            }else if(air && type == FlyingAI.class && unit.hasWeapons()){
-                //безоружным (моно и им подобным) наш ИИ ничего не даёт - пусть остаются как были
+            }else if(air && type == FlyingAI.class && (unit.hasWeapons() || carrier)){
+                //прочим безоружным (моно и им подобным) наш ИИ ничего не даёт - пусть остаются как были
                 unit.controller(new RampantFlyingAI(brain));
+            }else if(carrier && type == DefenderAI.class){
+                unit.controller(new RampantDefenderAI(brain));
+            }else if(carrier && type == FlyingFollowAI.class){
+                unit.controller(new RampantFollowAI(brain));
             }
         }
     }

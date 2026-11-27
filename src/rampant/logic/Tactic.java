@@ -13,7 +13,7 @@ public enum Tactic{
     retreat(800, true),
     kiting(900, true),
     novaFlight(1000, true),
-    transport(1200, false),
+    transport(1200, true),
     pincers(1400, false),
     spread(1500, false),
     sabotage(1600, false);

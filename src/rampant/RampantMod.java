@@ -26,6 +26,8 @@ public class RampantMod extends Mod{
         //событие приходит, пока постройка ещё на клетке
         Events.on(BlockDestroyEvent.class, e -> brain.onBlockDestroyed(e.tile.build));
         Events.run(Trigger.update, brain::update);
+        //сразу после подсчёта врагов игрой и до таймера волн
+        Events.run(Trigger.beforeGameUpdate, brain::countCargo);
 
         Events.on(ClientLoadEvent.class, e -> {
             SettingsUi.build();

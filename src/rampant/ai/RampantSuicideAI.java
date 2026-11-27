@@ -8,10 +8,13 @@ import rampant.path.*;
 import rampant.squad.*;
 
 /** ИИ ползунов игры: бросаются на цель так же, но идут к ней в обход турелей и всей стаей. */
-public class RampantSuicideAI extends SuicideAI implements SquadMember{
+public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
     private final Brain brain;
     private final GroundSteering steering;
     private final Member member = new Member(this);
+    private final Ride ride = new Ride();
+    /** Стоял ли на последнем ходу, дожидаясь транспорта. */
+    private boolean awaiting;
     private final StuckWatch watch = new StuckWatch();
 
     public RampantSuicideAI(Brain brain){
@@ -22,7 +25,8 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember{
     @Override
     public void updateMovement(){
         steering.clear();
-        super.updateMovement();
+        awaiting = ride.awaited(brain, unit);
+        if(!awaiting) super.updateMovement();
         watch.update(Time.delta, unit.x, unit.y, steering.routing && !steering.holding);
     }
 
@@ -37,6 +41,26 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember{
     @Override
     public Member member(){
         return member;
+    }
+
+    @Override
+    public boolean enlistable(){
+        return true;
+    }
+
+    @Override
+    public Ride ride(){
+        return ride;
+    }
+
+    @Override
+    public boolean boardable(){
+        return true;
+    }
+
+    /** Ждал ли на последнем ходу транспорт. */
+    public boolean awaiting(){
+        return awaiting;
     }
 
     @Override

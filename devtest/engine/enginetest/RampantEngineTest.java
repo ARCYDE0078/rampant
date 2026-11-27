@@ -25,6 +25,7 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "retreat")) suite("отступление", () -> new RetreatTests(rig).run(), rig);
                 if(runs(only, "kiting")) suite("дальнобойные", () -> new KiteTests(rig).run(), rig);
                 if(runs(only, "flight")) suite("полёт", () -> new FlightTests(rig).run(), rig);
+                if(runs(only, "transport")) suite("транспорт", () -> new TransportTests(rig).run(), rig);
             }finally{
                 Log.info("[RAMPANTTEST] ИТОГ: @ прошло, @ упало", rig.passed, rig.failed);
                 Core.app.exit();

@@ -6,6 +6,7 @@ import arc.util.*;
 import mindustry.game.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.world.blocks.payloads.*;
 import rampant.ai.*;
 import rampant.intel.*;
 import rampant.logic.*;
@@ -184,6 +185,25 @@ public class Brain{
             intel.updateMobile();
             intel.updateValue();
             intels.add(intel);
+        }
+    }
+
+    /**
+     * Взятых на борт игра не видит среди юнитов и не считала бы врагами: волна «кончалась» бы, пока они
+     * летят. Возвращаем их в счётчик - сразу после того как игра его посчитала. Работает и при
+     * выключенном моде, пока кто-то ещё на борту.
+     */
+    public void countCargo(){
+        if(net.client() || !state.rules.waves) return;
+        var units = Groups.unit;
+        for(int i = 0; i < units.size(); i++){
+            Unit unit = units.index(i);
+            if(unit.team != state.rules.waveTeam || !(unit.controller() instanceof Carrier)
+                || !(unit instanceof Payloadc pay)) continue;
+            Seq<Payload> payloads = pay.payloads();
+            for(int p = 0; p < payloads.size; p++){
+                if(payloads.get(p) instanceof UnitPayload load && load.unit.isEnemy()) state.enemies++;
+            }
         }
     }
 

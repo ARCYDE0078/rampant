@@ -144,7 +144,7 @@ public class Squads{
             UnitController controller = unit.controller();
             if(!(controller instanceof SquadMember owner) || unit.dead || !Brain.isAiTeam(unit.team)) continue;
             Member m = owner.member();
-            if(m.squad != null) continue;
+            if(m.squad != null || !owner.enlistable()) continue;
             m.unit = unit;
 
             int kind = kindOf(unit);
@@ -168,6 +168,15 @@ public class Squads{
             }
             join(best, m);
         }
+    }
+
+    /** Юнит уходит из отряда по своим делам; потерей это не считается. */
+    public void leave(Member m){
+        Squad squad = m.squad;
+        if(squad == null) return;
+        squad.members.remove(m, true);
+        forget(m);
+        if(squad.members.isEmpty()) list.remove(squad, true);
     }
 
     private static boolean takesRecruits(Squad squad){

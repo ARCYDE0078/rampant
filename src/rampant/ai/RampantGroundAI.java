@@ -17,13 +17,16 @@ import static mindustry.Vars.*;
  * огнём и отступает вместе с ним. Саппорт держится за спиной у крепкого союзника, а дальнобойный
  * расстреливает турели, оставаясь вне их досягаемости. Умеющий взлетать перелетает оборону.
  */
-public class RampantGroundAI extends GroundAI implements SquadMember{
+public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final Brain brain;
     private final GroundSteering steering;
     private final SupportSteering support;
     private final KiteSteering kite;
     private final FlightSteering flight;
     private final Member member = new Member(this);
+    private final Ride ride = new Ride();
+    /** Стоял ли на последнем ходу, дожидаясь транспорта. */
+    private boolean awaiting;
     private final StuckWatch watch = new StuckWatch();
     private final float[] probe = new float[2];
     /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
@@ -45,7 +48,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
     public void updateMovement(){
         steering.clear();
         flight.clear();
-        following = fleeing = kiting = flightRouting = going = false;
+        following = fleeing = kiting = flightRouting = going = awaiting = false;
         act();
         //занят другим - выбранная турель забыта, и оружие снова наводится как обычно
         if(!kiting) kite.drop();
@@ -66,6 +69,13 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
                     going = away;
                     return;
                 }
+            }
+            //транспорт уже рядом - стоим, чтобы ему не гоняться за нами
+            if(ride.awaited(brain, unit)){
+                awaiting = true;
+                flight.settle(this, unit, true);
+                faceTarget();
+                return;
             }
             if(brain.uses(Tactic.support)){
                 Unit anchor = member.anchor();
@@ -146,6 +156,26 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
     @Override
     public Member member(){
         return member;
+    }
+
+    @Override
+    public boolean enlistable(){
+        return true;
+    }
+
+    @Override
+    public Ride ride(){
+        return ride;
+    }
+
+    @Override
+    public boolean boardable(){
+        return !fleeing && !following && !kiting && !flightRouting && !flight.up();
+    }
+
+    /** Ждал ли на последнем ходу транспорт. */
+    public boolean awaiting(){
+        return awaiting;
     }
 
     @Override

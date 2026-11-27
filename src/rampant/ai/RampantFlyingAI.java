@@ -17,9 +17,10 @@ import static mindustry.world.meta.BlockFlag.*;
 
 /**
  * Летающий ИИ игры, который выбирает, какую из подходящих целей меньше прикрывают, и летит к ней
- * в обход зенитных турелей. Перед огнём ждёт свой отряд, вблизи цели атакует как обычно.
+ * в обход зенитных турелей. Перед огнём ждёт свой отряд, вблизи цели атакует как обычно. Умеющий
+ * носить сперва перевозит наземных.
  */
-public class RampantFlyingAI extends FlyingAI implements SquadMember{
+public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
     private static final BlockFlag[] randomFlags = {core, storage, generator, launchPad, factory, repair, battery, reactor, drill};
     private static final Rand random = new Rand();
@@ -34,6 +35,7 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
 
     private final Brain brain;
     private final Member member = new Member(this);
+    private final TransportSteering transport;
     private Routes.Slot slot;
     /** Последнее готовое поле: выручает, пока для нового ещё идёт расчёт. */
     private @Nullable Routes.Slot ready;
@@ -46,6 +48,17 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
 
     public RampantFlyingAI(Brain brain){
         this.brain = brain;
+        transport = new TransportSteering(brain);
+    }
+
+    @Override
+    public TransportSteering transport(){
+        return transport;
+    }
+
+    @Override
+    public boolean enlistable(){
+        return !transport.busy();
     }
 
     @Override
@@ -60,7 +73,7 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
 
     @Override
     public Routes.Slot routeSlot(){
-        return slot;
+        return transport.slot != null ? transport.slot : slot;
     }
 
     /** Отступал ли на последнем ходу. */
@@ -91,7 +104,15 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
         slot = null;
         routing = holding = fleeing = false;
 
+        //за новую перевозку не берётся тот, чей отряд отступает или идёт до конца;
+        //а начатая важнее: раненый носитель сперва высаживает груз и только потом бежит
         Refuge refuge = brain.squads.retreatOf(this, unit);
+        if(transport.step(this, unit, refuge == null && !brain.squads.charging(this, unit))){
+            if(transport.busy()) brain.squads.leave(member);
+            forget();
+            return;
+        }
+
         if(refuge != null && RetreatSteering.step(brain, this, this, unit, refuge)){
             forget();
             fleeing = true;
