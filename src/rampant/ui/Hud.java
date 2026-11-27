@@ -4,7 +4,9 @@ import arc.*;
 import arc.scene.event.*;
 import arc.util.*;
 import mindustry.ui.*;
+import mindustry.gen.*;
 import rampant.*;
+import rampant.ai.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.squad.*;
@@ -77,7 +79,8 @@ public class Hud{
                 intel.turrets.size, intel.seenCount())).append('\n');
         }
 
-        if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)) appendSquads();
+        if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)
+            || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)) appendSquads();
 
         text.append(Core.bundle.get("rampant.hud.perf"));
         for(Perf.Timer timer : brain.perf.all){
@@ -87,13 +90,24 @@ public class Hud{
     }
 
     private void appendSquads(){
-        int gathering = 0, attacking = 0, escorting = 0;
+        int gathering = 0, attacking = 0, retreating = 0, charging = 0, escorting = 0, kiting = 0, flying = 0;
         for(Squad squad : brain.squads.list()){
             if(squad.state() == Squad.State.gather) gathering++;
             else if(squad.state() == Squad.State.assault) attacking++;
+            else if(squad.state() == Squad.State.retreat) retreating++;
+            else if(squad.state() == Squad.State.charge) charging++;
             escorting += squad.escorting();
+            for(Member member : squad.members()){
+                Unit unit = member.unit();
+                if(unit.controller() instanceof RampantGroundAI ai){
+                    if(ai.kiting()) kiting++;
+                    if(ai.wantsAir() || ai.flying()) flying++;
+                }
+            }
         }
-        text.append(Core.bundle.format("rampant.hud.squads", brain.squads.list().size, gathering, attacking, escorting)).append('\n');
+        text.append(Core.bundle.format("rampant.hud.squads", brain.squads.list().size, gathering, attacking)).append('\n');
+        text.append(Core.bundle.format("rampant.hud.retreats", retreating, charging)).append('\n');
+        text.append(Core.bundle.format("rampant.hud.roles", escorting, kiting, flying)).append('\n');
 
         int breaches = 0, calls = 0;
         for(Hotspots.Spot spot : brain.squads.hotspots.all()){

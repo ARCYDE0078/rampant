@@ -8,6 +8,7 @@ import mindustry.ai.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import rampant.*;
+import rampant.ai.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
@@ -25,7 +26,8 @@ public class Overlay{
     private static final Color[] groundRouteColors = {Color.valueOf("ffd37f"), Color.valueOf("ff7a3d"), Color.valueOf("d94dff")};
     private static final Color airRouteColor = Color.valueOf("6ecdec");
     private static final Color gatherColor = Color.valueOf("fff48a"), assaultColor = Color.valueOf("ff4a4a"),
-        escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43");
+        escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
+        retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8");
 
     private final Brain brain;
 
@@ -143,6 +145,8 @@ public class Overlay{
     /**
      * Жёлтый круг - место сбора отряда, красное колечко - середина ударившего. Зелёные линии идут от
      * саппортов к тем, кого они прикрывают. Красный крест - пролом, оранжевое кольцо - зов о помощи.
+     * Белая линия с квадратом - куда отряд отходит, красный треугольник - идёт до конца. Розовый пунктир -
+     * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает.
      */
     private void drawSquads(){
         for(Squad squad : brain.squads.list()){
@@ -154,6 +158,15 @@ public class Overlay{
                 Draw.color(assaultColor, 0.9f);
                 Lines.stroke(2f);
                 Lines.circle(squad.x(), squad.y(), 12f);
+            }else if(squad.state() == Squad.State.retreat){
+                Draw.color(retreatColor, 0.9f);
+                Lines.stroke(2f);
+                Lines.line(squad.x(), squad.y(), squad.refugeX(), squad.refugeY());
+                Lines.square(squad.refugeX(), squad.refugeY(), 9f);
+            }else if(squad.state() == Squad.State.charge){
+                Draw.color(assaultColor);
+                Lines.stroke(3f);
+                Lines.poly(squad.x(), squad.y(), 3, 18f, 90f);
             }
             Draw.color(escortColor, 0.8f);
             Lines.stroke(1.5f);
@@ -161,6 +174,7 @@ public class Overlay{
                 Unit unit = member.unit(), anchor = member.anchor();
                 if(anchor != null) Lines.line(unit.x, unit.y, anchor.x, anchor.y);
             }
+            drawRoles(squad);
         }
 
         for(Hotspots.Spot spot : brain.squads.hotspots.all()){
@@ -173,6 +187,25 @@ public class Overlay{
             }else{
                 Draw.color(callColor);
                 Lines.circle(spot.x(), spot.y(), 18f);
+            }
+        }
+    }
+
+    /** Что делают сами юниты отряда: кого расстреливают издалека и кто летит. */
+    private static void drawRoles(Squad squad){
+        for(Member member : squad.members()){
+            Unit unit = member.unit();
+            if(!(unit.controller() instanceof RampantGroundAI ai)) continue;
+            Building target = ai.kiteTarget();
+            if(target != null){
+                Draw.color(kiteColor, 0.8f);
+                Lines.stroke(1.5f);
+                Lines.dashLine(unit.x, unit.y, target.x, target.y, Math.max(1, (int)(unit.dst(target) / 8f)));
+            }
+            if(ai.wantsAir() || ai.flying()){
+                Draw.color(airRouteColor, 0.9f);
+                Lines.stroke(1.5f);
+                Lines.circle(unit.x, unit.y, unit.hitSize / 2f + 4f);
             }
         }
     }
