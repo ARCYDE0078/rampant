@@ -92,7 +92,10 @@ public final class Hotspots{
     }
 
     public void expire(float now){
-        list.removeIf(spot -> now > spot.until());
+        //без removeIf: ему нужен java.util.function, которого нет на Android младше 7.0
+        for(int i = list.size() - 1; i >= 0; i--){
+            if(now > list.get(i).until()) list.remove(i);
+        }
     }
 
     public void clear(){

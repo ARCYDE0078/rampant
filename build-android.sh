@@ -22,7 +22,12 @@ desktop="build/libs/rampantDesktop.jar"
 work="build/dex"
 rm -rf "$work" && mkdir -p "$work"
 java -cp "$tools/r8.jar" com.android.tools.r8.D8 --min-api 21 --lib "$tools/android21.jar" \
-    --classpath "$deps" --output "$work" "$desktop"
+    --classpath "$deps" --output "$work" "$desktop" 2>&1 | tee "$work/d8.log"
+# D8 лишь предупреждает, что класса на старом Android нет, а там это падение в игре
+if grep -q "was not found" "$work/d8.log"; then
+    echo "в коде есть классы, которых нет на Android 5.0 (см. выше)" >&2
+    exit 1
+fi
 
 cp "$desktop" "$work/rampant.jar"
 (cd "$work" && jar uf rampant.jar classes.dex)
