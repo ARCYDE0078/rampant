@@ -1,24 +1,31 @@
 package rampant.ai;
 
+import arc.math.*;
 import arc.util.*;
 import mindustry.ai.types.*;
+import mindustry.entities.units.*;
 import mindustry.gen.*;
 import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
 import rampant.squad.*;
 
+import static mindustry.Vars.*;
+
 /**
  * Обычный наземный ИИ игры, но дорогу к ядру выбирает в обход турелей, копится с отрядом перед
- * огнём и отступает вместе с ним, а если юнит - саппорт, держится за спиной у крепкого союзника.
+ * огнём и отступает вместе с ним. Саппорт держится за спиной у крепкого союзника, а дальнобойный
+ * расстреливает турели, оставаясь вне их досягаемости.
  */
 public class RampantGroundAI extends GroundAI implements SquadMember{
     private final Brain brain;
     private final GroundSteering steering;
     private final SupportSteering support;
+    private final KiteSteering kite;
     private final Member member = new Member(this);
     private final StuckWatch watch = new StuckWatch();
-    private boolean following, fleeing;
+    /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
+    private boolean following, fleeing, kiting;
     /** Идёт ли юнит сейчас по нашей воле - только это проверяет антизастревание. */
     private boolean going;
 
@@ -26,13 +33,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
         this.brain = brain;
         steering = new GroundSteering(brain);
         support = new SupportSteering(steering);
+        kite = new KiteSteering(brain);
     }
 
     @Override
     public void updateMovement(){
         steering.clear();
-        following = fleeing = going = false;
+        following = fleeing = kiting = going = false;
         act();
+        //занят другим - выбранная турель забыта, и оружие снова наводится как обычно
+        if(!kiting) kite.drop();
         if(steering.routing && !steering.holding) going = true;
         watch.update(Time.delta, unit.x, unit.y, going);
     }
@@ -57,8 +67,33 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
                     return;
                 }
             }
+            if(brain.uses(Tactic.kiting) && !brain.squads.charging(this, unit) && kite.step(this, unit)){
+                kiting = true;
+                going = kite.walking;
+                Building turret = kite.aim(unit);
+                if(turret != null) aimAt(turret);
+                return;
+            }
         }
         super.updateMovement();
+    }
+
+    /** Наводит на турель всё, что уже достаёт, не дожидаясь, пока игра сама перевыберет цель. */
+    private void aimAt(Building turret){
+        target = turret;
+        for(WeaponMount mount : unit.mounts){
+            if(!KiteSteering.hitsGround(mount.weapon)) continue;
+            if(unit.within(turret, mount.weapon.range() + turret.block.size * tilesize / 2f)) mount.target = turret;
+        }
+    }
+
+    @Override
+    public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
+        Building turret = kiting && ground ? kite.aim(unit) : null;
+        if(turret != null && Mathf.within(x, y, turret.x, turret.y, range + turret.block.size * tilesize / 2f)){
+            return turret;
+        }
+        return super.findTarget(x, y, range, air, ground);
     }
 
     @Override
@@ -103,6 +138,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
     /** Вёл ли на последнем ходу себя как саппорт при опекаемом. */
     public boolean following(){
         return following;
+    }
+
+    /** Обстреливал ли на последнем ходу турель с безопасного расстояния. */
+    public boolean kiting(){
+        return kiting;
+    }
+
+    /** Эта турель, или null. */
+    public @Nullable Building kiteTarget(){
+        return kiting ? kite.aim(unit) : null;
     }
 
     /** Отступал ли на последнем ходу. */
