@@ -7,5 +7,7 @@ OUT=build/unit
 rm -rf "$OUT" && mkdir -p "$OUT"
 # только то, что не зависит от движка: если сюда попадёт импорт arc/mindustry, компиляция упадёт
 "$JDK/bin/javac" -encoding utf-8 -d "$OUT" src/rampant/logic/Learning.java src/rampant/logic/AttemptMode.java \
-    src/rampant/logic/Tactic.java src/rampant/intel/IntelGrid.java devtest/unit/*.java
+    src/rampant/logic/Tactic.java src/rampant/intel/IntelGrid.java \
+    src/rampant/path/FieldSolver.java src/rampant/path/ThreatCost.java \
+    src/rampant/path/RouteField.java src/rampant/path/RouteBuilder.java devtest/unit/*.java
 "$JDK/bin/java" -cp "$OUT" UnitTests

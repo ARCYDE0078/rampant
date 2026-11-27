@@ -1,0 +1,197 @@
+package rampant.ai;
+
+import arc.math.*;
+import arc.math.geom.*;
+import arc.util.*;
+import mindustry.ai.types.*;
+import mindustry.gen.*;
+import mindustry.world.meta.*;
+import rampant.*;
+import rampant.intel.*;
+import rampant.logic.*;
+import rampant.path.*;
+
+import static mindustry.Vars.*;
+import static mindustry.world.meta.BlockFlag.*;
+
+/**
+ * Летающий ИИ игры, который выбирает, какую из подходящих целей меньше прикрывают, и летит к ней
+ * в обход зенитных турелей. Вблизи цели атакует как обычно.
+ */
+public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
+    /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
+    private static final BlockFlag[] randomFlags = {core, storage, generator, launchPad, factory, repair, battery, reactor, drill};
+    private static final Rand random = new Rand();
+    private static final Vec2 move = new Vec2();
+    /** Как часто заново решать, какой род целей интересен. */
+    private static final float planTicks = 30f;
+    /** На сколько крупных клеток вперёд смотреть: так ломаная по сетке сглаживается. */
+    private static final int lookAhead = 3;
+    private static final float engageSlack = 1.5f;
+
+    private final Brain brain;
+    private Routes.Slot slot;
+    /** Род целей, к которым ведём; null - сейчас действует обычный ИИ. */
+    private @Nullable BlockFlag plan;
+    private float planTimer;
+    private @Nullable Building goal;
+    /** Долетели и атакуем: цель не меняем, пока она жива и рядом. */
+    private boolean engaged, routing;
+
+    public RampantFlyingAI(Brain brain){
+        this.brain = brain;
+    }
+
+    @Override
+    public Routes.Slot routeSlot(){
+        return slot;
+    }
+
+    /** Летел ли юнит по нашему маршруту на последнем ходу. */
+    public boolean routing(){
+        return routing;
+    }
+
+    public boolean engaged(){
+        return engaged;
+    }
+
+    public @Nullable Building goal(){
+        return goal;
+    }
+
+    @Override
+    public void updateMovement(){
+        slot = null;
+        routing = false;
+
+        if(!brain.uses(Tactic.airAvoid) || !unit.hasWeapons() || !unit.isFlying()){
+            forget();
+            planTimer = 0f;
+            super.updateMovement();
+            return;
+        }
+
+        planTimer -= Time.delta;
+        if(planTimer <= 0f){
+            planTimer = planTicks;
+            plan = choosePlan();
+        }
+
+        if(plan == null){
+            forget();
+            super.updateMovement();
+            return;
+        }
+
+        if(engaged){
+            if(valid(goal) && unit.within(goal, engageRadius(goal) * engageSlack)){
+                target = goal;
+                super.updateMovement();
+                return;
+            }
+            //цель разрушена или нас унесло далеко - выбираем заново
+            forget();
+        }
+
+        if(!followRoute()){
+            forget();
+            super.updateMovement();
+        }
+    }
+
+    private boolean followRoute(){
+        slot = brain.routes.air(unit.team, plan, ThreatCost.toughness(unit.type.health));
+        RouteField field = slot.field();
+        if(field == null) return false;
+
+        int width = field.width;
+        int node = IntelGrid.cellOf(unit.x, width) + IntelGrid.cellOf(unit.y, field.height) * width;
+        int source = field.owner[node];
+        if(source < 0) return false;
+        Building build = world.build(field.goals[source]);
+        if(!valid(build)) return false;
+
+        goal = build;
+        target = build;
+
+        if(unit.within(build, engageRadius(build))){
+            engaged = true;
+            super.updateMovement();
+            return true;
+        }
+
+        boolean arrived = false;
+        for(int i = 0; i < lookAhead; i++){
+            int next = field.next(node % width, node / width);
+            if(next < 0 || next == node){
+                arrived = true;
+                break;
+            }
+            node = next;
+        }
+
+        unloadPayloads();
+        float x = arrived ? build.x : IntelGrid.center(node % width);
+        float y = arrived ? build.y : IntelGrid.center(node / width);
+        move.set(x - unit.x, y - unit.y).setLength(prefSpeed());
+        unit.movePref(move);
+        unit.lookAt(move.angle());
+        routing = true;
+        return true;
+    }
+
+    /** Повторяет выбор цели игрой (FlyingAI.findMainTarget), но возвращает род целей, а не ближайшую из них. */
+    private @Nullable BlockFlag choosePlan(){
+        Teamc nearestCore = targetFlag(unit.x, unit.y, core, true);
+        //ядро под боком - тут решает обычный ИИ
+        if(nearestCore != null && unit.within(nearestCore, unit.range())) return null;
+
+        if(state.rules.randomWaveAI){
+            random.setSeed(unit.type.id + (state.rules.waves ? state.wave : unit.id));
+            for(int attempt = 0; attempt < 5; attempt++){
+                BlockFlag flag = randomFlags[random.random(randomFlags.length - 1)];
+                if(targetFlagActive(unit.x, unit.y, flag, true) != null) return flag;
+            }
+            if(closestInRange() != null) return null;
+        }else{
+            for(BlockFlag flag : unit.type.targetFlags){
+                if(flag == null){
+                    //по списку этого юнита «ближайший противник» важнее остальных целей
+                    if(closestInRange() != null) return null;
+                }else if(unit.type.targetGround && targetFlagActive(unit.x, unit.y, flag, true) != null){
+                    return flag;
+                }
+            }
+        }
+
+        return nearestCore != null ? core : null;
+    }
+
+    private Teamc closestInRange(){
+        return target(unit.x, unit.y, unit.range(), unit.type.targetAir, unit.type.targetGround);
+    }
+
+    private float engageRadius(Building build){
+        return Math.max(Math.max(unit.type.range * 1.2f, unit.type.circleTargetRadius * 2f + 40f), 80f)
+            + build.block.size * tilesize / 2f;
+    }
+
+    private boolean valid(Building build){
+        return build != null && build.isValid() && build.team != unit.team;
+    }
+
+    private void forget(){
+        goal = null;
+        engaged = false;
+    }
+
+    @Override
+    public Teamc findMainTarget(float x, float y, float range, boolean air, boolean ground){
+        if(!valid(goal)) return super.findMainTarget(x, y, range, air, ground);
+
+        Teamc nearestCore = targetFlag(x, y, core, true);
+        if(nearestCore != null && Mathf.within(x, y, nearestCore.getX(), nearestCore.getY(), range)) return nearestCore;
+        return goal;
+    }
+}

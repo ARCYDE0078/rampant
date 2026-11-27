@@ -5,8 +5,8 @@ package rampant.logic;
  * ready=false - тактика ещё не написана: она не открывается и о ней не пишется сообщение.
  */
 public enum Tactic{
-    airAvoid(200, false),
-    groundAvoid(300, false),
+    airAvoid(200, true),
+    groundAvoid(300, true),
     rally(400, false),
     support(500, false),
     callBreach(600, false),

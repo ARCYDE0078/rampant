@@ -6,9 +6,13 @@ import arc.util.*;
 import mindustry.game.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import rampant.ai.*;
 import rampant.intel.*;
 import rampant.logic.*;
+import rampant.path.*;
 import rampant.util.*;
+
+import java.util.*;
 
 import static mindustry.Vars.*;
 
@@ -23,14 +27,20 @@ public class Brain{
      */
     public static final float phaseTicks = 20f;
     private static final int phasesPerCycle = 3;
+    /** Как часто искать юнитов, которым ещё не заменён ИИ. */
+    private static final float takeoverTicks = 30f;
+    private static final Tactic[] tactics = Tactic.values();
 
     public final Experience experience = new Experience();
     public final Perf perf = new Perf();
+    public final Routes routes = new Routes(perf);
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
     public final Seq<Intel> intels = new Seq<>();
 
     private final Seq<Team> teams = new Seq<>();
-    private float timer;
+    /** Что открыто на этом тике. ИИ спрашивает это на каждом шаге каждого юнита - считаем один раз. */
+    private final boolean[] unlocked = new boolean[tactics.length];
+    private float timer, takeoverTimer;
     private int phase, cycle;
 
     public boolean enabled(){
@@ -51,7 +61,9 @@ public class Brain{
         intels.clear();
         experience.reset();
         perf.reset();
-        timer = 0f;
+        routes.reset();
+        Arrays.fill(unlocked, false);
+        timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
     }
@@ -63,11 +75,31 @@ public class Brain{
         return null;
     }
 
-    /** Раз в кадр. */
+    /** Пользуется ли ИИ этой тактикой прямо сейчас: мод работает и опыта хватает. */
+    public boolean uses(Tactic tactic){
+        return unlocked[tactic.ordinal()];
+    }
+
+    private void refreshUnlocked(){
+        boolean on = active();
+        float xp = on ? experience.current() : 0f;
+        for(int i = 0; i < tactics.length; i++) unlocked[i] = on && tactics[i].unlockedAt(xp);
+    }
+
+    /** Раз в кадр, до обновления юнитов. */
     public void update(){
+        //выше проверки паузы и выключения: выключенный мод обязан сразу вернуть юнитам обычное поведение
+        refreshUnlocked();
         if(!active() || state.isPaused() || state.gameOver) return;
 
         experience.tick(Time.delta);
+
+        takeoverTimer -= Time.delta;
+        if(takeoverTimer <= 0f){
+            takeoverTimer = takeoverTicks;
+            Takeover.sweep(this);
+        }
+        routes.update(Time.delta, intels);
 
         timer += Time.delta;
         if(timer < phaseTicks) return;
@@ -85,7 +117,7 @@ public class Brain{
             boolean recon = Core.settings.getBool(setRecon, false);
             for(int i = 0; i < intels.size; i++){
                 intels.get(i).fadeDeaths(phaseTicks * phasesPerCycle);
-                intels.get(i).updateThreat(recon);
+                intels.get(i).updateThreat(recon, phaseTicks * phasesPerCycle);
             }
             perf.threat.add(Time.timeSinceNanos(start));
         }else if(phase == 1){

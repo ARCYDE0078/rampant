@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Дымовая проверка НАСТОЯЩЕГО jar мода на headless-сервере: загрузка, обычная игра на встроенной карте,
-# турели игрока, волны, отсутствие исключений. Сначала: ./gradlew jar
+# турели игрока, волны, подмена ИИ и маршруты, отсутствие исключений. Сначала: ./gradlew jar
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -37,25 +37,35 @@ await "Opened a server"
 sleep 3
 
 # турели игрока рядом с его ядром: заряженная двойная и пустой рассеиватель
+# все тактики открыты сразу: так в настоящей игре проверяются и подмена ИИ, и маршруты
+send "js Core.settings.put('rampant-debug-xp', new java.lang.Integer(50)); 'debug xp set'"
+await "debug xp set"
 send "js var C=Vars.state.rules.defaultTeam.core(); var T=C.tile; Vars.world.tile(T.x+6,T.y).setBlock(Blocks.duo, Team.sharded); var D=Vars.world.build(T.x+6,T.y); for(var i=0;i<30;i++){D.handleItem(D, Items.copper)}; Vars.world.tile(T.x-8,T.y).setBlock(Blocks.scatter, Team.sharded); Vars.state.rules.canGameOver=false; 'turrets placed'"
 await "turrets placed"
 for _ in $(seq 1 "$WAVES"); do
     send "runwave"
     sleep 1
 done
+# в первых волнах авиации нет - добавляем звено сами
+send "js var S=Vars.spawner.getSpawns().get(0); for(var i=0;i<5;i++){UnitTypes.flare.spawn(Vars.state.rules.waveTeam, S.worldx()+i*8, S.worldy())}; 'flares spawned'"
+await "flares spawned"
 sleep 8
 
 send "js var B=Vars.mods.getMod('rampant').main.brain; var I=B.intels.size>0?B.intels.get(0):null; var M=0; if(I){for(var k=0;k<I.grid.ground.length;k++){M=Math.max(M,I.grid.ground[k])}}; 'SMOKE intels='+B.intels.size+' team='+(I?I.team.name:'-')+' turrets='+(I?I.turrets.size:-1)+' xp='+Vars.state.rules.tags.get('rampant-xp')+' wave='+Vars.state.wave+' units='+Groups.unit.size()+' phases='+B.perf.all[0].count+' threatMax='+M"
 await "SMOKE intels=" || true
+# кто сейчас под нашим ИИ и кто из них идёт по нашему маршруту (или уже долетел и атакует)
+send "js var B=Vars.mods.getMod('rampant').main.brain; var all=0, ours=0, led=0, kinds={}; Groups.unit.each(u => { if(u.team==Vars.state.rules.waveTeam){ all++; var c=u.controller(); var n=''+c.getClass().getSimpleName(); if(n.indexOf('Rampant')==0){ ours++; if(c.routing() || (n=='RampantFlyingAI' && c.engaged())) led++ }; var k=u.type.name+'/'+n; kinds[k]=(kinds[k]||0)+1 } }); 'ROUTES slots='+B.routes.slots().size+' enemies='+all+' ours='+ours+' led='+led+' solves='+B.perf.solve.count+' solveMs='+B.perf.solve.worst+' snapshotMs='+B.perf.snapshot.worst+' kinds='+JSON.stringify(kinds)"
+await "ROUTES slots=" || true
 send "exit"
 exec 3>&-
 wait $PID 2>/dev/null || true
 
 sed 's/\x1b\[[0-9;]*m//g' raw.out > server.out
-grep -E "SMOKE|RAMPANT|Exception|^\[[0-9: -]*\] \[E\]|\[E\] |\tat " server.out | head -60 || true
+grep -E "SMOKE|ROUTES|RAMPANT|Exception|^\[[0-9: -]*\] \[E\]|\[E\] |\tat " server.out | head -60 || true
 
 fail=0
 if grep -qE "Exception|\[E\] " server.out; then echo "ПРОВАЛ: в логе есть ошибки"; fail=1; fi
 if ! grep -qE "SMOKE intels=1 team=crux turrets=2 " server.out; then echo "ПРОВАЛ: разведка не увидела турели"; fail=1; fi
+if ! grep -qE "ROUTES slots=[1-9][0-9]* enemies=[1-9][0-9]* ours=[1-9][0-9]* led=[1-9]" server.out; then echo "ПРОВАЛ: враг не пошёл по маршрутам"; fail=1; fi
 [ $fail = 0 ] && echo "ДЫМОВАЯ ПРОВЕРКА ПРОЙДЕНА (лог: $RIG/server.out)"
 exit $fail

@@ -18,6 +18,11 @@ public class IntelGrid{
     public final float[] ground, air;
     /** То же от юнитов противника: они подвижны, поэтому отдельно от турелей. */
     public final float[] mobileGround, mobileAir;
+    /**
+     * Угроза турелей, по которой прокладываются пути: растёт сразу, а спадает постепенно. Так турель,
+     * у которой на секунду кончились патроны, не открывает врагу «безопасный» проход, и юниты не мечутся.
+     */
+    public final float[] routeGround, routeAir;
     /** Ценность построек противника - для выбора целей и диверсий. */
     public final float[] value;
     /** Память о недавних потерях, затухает со временем. */
@@ -33,16 +38,23 @@ public class IntelGrid{
         air = new float[length];
         mobileGround = new float[length];
         mobileAir = new float[length];
+        routeGround = new float[length];
+        routeAir = new float[length];
         value = new float[length];
         deaths = new float[length];
     }
 
     public int cellX(float worldX){
-        return clamp(floor((worldX + offset) / cellSize), 0, width - 1);
+        return cellOf(worldX, width);
     }
 
     public int cellY(float worldY){
-        return clamp(floor((worldY + offset) / cellSize), 0, height - 1);
+        return cellOf(worldY, height);
+    }
+
+    /** Номер клетки по мировой координате на любой оси, прижатый к краям сетки из count клеток. */
+    public static int cellOf(float world, int count){
+        return clamp(floor((world + offset) / cellSize), 0, count - 1);
     }
 
     public int index(float worldX, float worldY){
@@ -97,6 +109,15 @@ public class IntelGrid{
             if(v == 0f) continue;
             v *= factor;
             layer[i] = v < 0.05f ? 0f : v;
+        }
+    }
+
+    /** Подтягивает smooth к raw: вверх сразу, вниз - умножением на keep за вызов. */
+    public static void follow(float[] smooth, float[] raw, float keep){
+        for(int i = 0; i < smooth.length; i++){
+            float faded = smooth[i] * keep;
+            if(faded < 1f) faded = 0f;
+            smooth[i] = Math.max(raw[i], faded);
         }
     }
 

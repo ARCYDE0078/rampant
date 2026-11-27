@@ -25,7 +25,9 @@ public class Perf{
     }
 
     public final Timer threat = new Timer("threat"), mobile = new Timer("mobile"), value = new Timer("value");
-    public final Timer[] all = {threat, mobile, value};
+    /** Маршруты: копия карты в игровом потоке и сам расчёт в фоновом (кадры он не задерживает). */
+    public final Timer snapshot = new Timer("snapshot"), solve = new Timer("solve");
+    public final Timer[] all = {threat, mobile, value, snapshot, solve};
 
     public void reset(){
         for(Timer t : all) t.reset();

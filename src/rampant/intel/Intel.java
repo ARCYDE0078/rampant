@@ -23,6 +23,8 @@ public class Intel{
     /** За сколько тиков память о потерях ослабевает вдвое. */
     public static final float deathHalfLife = 60f * 60f;
     private static final float deathRadius = 48f;
+    /** За сколько тиков для прокладки путей забывается половина угрозы пропавшей или разряженной турели. */
+    public static final float routeHalfLife = 15f * 60f;
 
     public final Team team;
     public final IntelGrid grid;
@@ -45,9 +47,18 @@ public class Intel{
 
     /** Обходит турели противника, отмечает замеченные и перерисовывает слои угрозы. */
     public void updateThreat(boolean recon){
+        updateThreat(recon, 0f);
+    }
+
+    /** @param ticks сколько игрового времени прошло с прошлого обхода - на столько забывается старая угроза */
+    public void updateThreat(boolean recon, float ticks){
         scanTurrets();
         updateSeen();
         rasterize(recon);
+
+        float keep = (float)Math.pow(0.5, ticks / routeHalfLife);
+        IntelGrid.follow(grid.routeGround, grid.ground, keep);
+        IntelGrid.follow(grid.routeAir, grid.air, keep);
     }
 
     private void scanTurrets(){

@@ -4,18 +4,24 @@ import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
+import mindustry.ai.*;
 import mindustry.graphics.*;
 import rampant.*;
 import rampant.intel.*;
+import rampant.logic.*;
+import rampant.path.*;
 
 import static mindustry.Vars.*;
 
 /** Тепловая карта того, что видит ИИ. Только для отладки и любопытства. */
 public class Overlay{
     public static final String setHeatmap = "rampant-heatmap";
-    public static final int off = 0, ground = 1, air = 2, mobile = 3, value = 4, deaths = 5, modes = 6;
+    public static final int off = 0, ground = 1, air = 2, mobile = 3, value = 4, deaths = 5, routes = 6, modes = 7;
 
     private static final Color unseenColor = Color.valueOf("8a8a8a");
+    /** Маршруты по земле для лёгких, средних и тяжёлых юнитов. */
+    private static final Color[] groundRouteColors = {Color.valueOf("ffd37f"), Color.valueOf("ff7a3d"), Color.valueOf("d94dff")};
+    private static final Color airRouteColor = Color.valueOf("6ecdec");
 
     private final Brain brain;
 
@@ -39,6 +45,11 @@ public class Overlay{
         Intel intel = brain.intel(state.rules.waveTeam);
         if(intel == null) intel = brain.intels.size > 0 ? brain.intels.first() : null;
         if(intel == null) return;
+
+        if(mode == routes){
+            drawRoutes();
+            return;
+        }
 
         IntelGrid grid = intel.grid;
         float half = IntelGrid.cellSize / 2f;
@@ -78,6 +89,50 @@ public class Overlay{
         if(mode == ground || mode == air) drawTurretMarks(intel, camX, camY, halfW, halfH);
         Draw.reset();
         Draw.z(previousZ);
+    }
+
+    /** Дороги, по которым сейчас пойдут враги: тёплые цвета - по земле, голубые - по воздуху. */
+    private void drawRoutes(){
+        //чтобы дороги от точек появления было видно и до первой волны
+        if(brain.uses(Tactic.groundAvoid) && state.rules.waves){
+            brain.routes.ground(state.rules.waveTeam, Pathfinder.costGround, ThreatCost.light);
+        }
+
+        float camX = Core.camera.position.x, camY = Core.camera.position.y;
+        float halfW = Core.camera.width / 2f + IntelGrid.cellSize, halfH = Core.camera.height / 2f + IntelGrid.cellSize;
+
+        float previousZ = Draw.z();
+        Draw.z(Layer.overlayUI - 1f);
+        var slots = brain.routes.slots();
+        for(int s = 0; s < slots.size; s++){
+            Routes.Slot slot = slots.get(s);
+            RouteField field = slot.field();
+            if(field == null) continue;
+
+            Draw.color(slot.air ? airRouteColor : groundRouteColors[slot.toughness], 0.75f);
+            //лёгкие линии шире, тяжёлые уже - там, где дороги совпадают, видно все цвета
+            Lines.stroke(slot.air ? 2f : 4f - slot.toughness);
+            for(int[] path : field.paths){
+                for(int i = 1; i < path.length; i++){
+                    float ax = routeX(slot, field, path[i - 1]), ay = routeY(slot, field, path[i - 1]);
+                    float bx = routeX(slot, field, path[i]), by = routeY(slot, field, path[i]);
+                    if(Math.abs(ax - camX) > halfW || Math.abs(ay - camY) > halfH) continue;
+                    Lines.line(ax, ay, bx, by);
+                }
+            }
+        }
+        Draw.reset();
+        Draw.z(previousZ);
+    }
+
+    private static float routeX(Routes.Slot slot, RouteField field, int node){
+        int x = node % field.width;
+        return slot.air ? IntelGrid.center(x) : x * tilesize;
+    }
+
+    private static float routeY(Routes.Slot slot, RouteField field, int node){
+        int y = node / field.width;
+        return slot.air ? IntelGrid.center(y) : y * tilesize;
     }
 
     /** Белое кольцо - ИИ про эту турель знает, серое перечёркнутое - не знает: идёт разведка, а её ещё не видели. */
