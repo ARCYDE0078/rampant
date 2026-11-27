@@ -53,6 +53,9 @@ public class Overlay{
         Color color = mode == ground ? Color.scarlet : mode == air ? Color.sky
             : mode == mobile ? Color.orange : mode == value ? Color.gold : Color.violet;
 
+        //нас вызывают в начале кадра, до пола и построек. Глубину обязательно вернуть: Draw.reset() этого
+        //не делает, и всё, что игра дальше рисует без своей глубины, легло бы поверх мира - экран чернел
+        float previousZ = Draw.z();
         Draw.z(Layer.overlayUI - 1f);
         for(int cy = y0; cy <= y1; cy++){
             for(int cx = x0; cx <= x1; cx++){
@@ -74,17 +77,21 @@ public class Overlay{
 
         if(mode == ground || mode == air) drawTurretMarks(intel, camX, camY, halfW, halfH);
         Draw.reset();
+        Draw.z(previousZ);
     }
 
-    /** Белое кольцо - ИИ эту турель видел, серое перечёркнутое - ещё нет. */
+    /** Белое кольцо - ИИ про эту турель знает, серое перечёркнутое - не знает: идёт разведка, а её ещё не видели. */
     private void drawTurretMarks(Intel intel, float camX, float camY, float halfW, float halfH){
+        //без разведки ИИ знает все турели, и перечёркнутый значок врал бы
+        boolean recon = Core.settings.getBool(Brain.setRecon, false);
         Lines.stroke(1.5f);
         for(int i = 0; i < intel.turrets.size; i++){
             TurretInfo t = intel.turrets.get(i);
             if(Math.abs(t.x - camX) > halfW || Math.abs(t.y - camY) > halfH) continue;
-            Draw.color(t.seen ? Color.white : unseenColor);
+            boolean known = t.seen || !recon;
+            Draw.color(known ? Color.white : unseenColor);
             Lines.circle(t.x, t.y, 5f);
-            if(!t.seen) Lines.line(t.x - 4f, t.y - 4f, t.x + 4f, t.y + 4f);
+            if(!known) Lines.line(t.x - 4f, t.y - 4f, t.x + 4f, t.y + 4f);
         }
     }
 }
