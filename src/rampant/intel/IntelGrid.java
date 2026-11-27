@@ -27,6 +27,8 @@ public class IntelGrid{
     public final float[] value;
     /** Память о недавних потерях, затухает со временем. */
     public final float[] deaths;
+    /** Урон в секунду своих турелей по наземным и воздушным целям: под такое прикрытие отступают. */
+    public final float[] coverGround, coverAir;
 
     public IntelGrid(int tilesWide, int tilesHigh){
         this.tilesWide = tilesWide;
@@ -42,6 +44,8 @@ public class IntelGrid{
         routeAir = new float[length];
         value = new float[length];
         deaths = new float[length];
+        coverGround = new float[length];
+        coverAir = new float[length];
     }
 
     public int cellX(float worldX){

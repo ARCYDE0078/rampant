@@ -6,18 +6,23 @@ import mindustry.entities.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.world.meta.*;
 import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
 
+import static mindustry.Vars.*;
+
 /**
- * Отряды врага: кто с кем идёт, когда копиться перед огнём и когда бить, кого прикрывают саппорты
- * и куда сбегаться на прорыв. Состав и решения пересматриваются несколько раз в секунду, а ИИ юнита
- * на каждом шаге только сообщает, что видит, и спрашивает, стоять ли ему.
+ * Отряды врага: кто с кем идёт, когда копиться перед огнём и когда бить, кого прикрывают саппорты,
+ * куда сбегаться на прорыв и когда уносить ноги. Состав и решения пересматриваются несколько раз
+ * в секунду, а ИИ юнита на каждом шаге только сообщает, что видит, и спрашивает, что ему делать.
  */
 public class Squads{
     private static final float updateTicks = 15f;
+    /** Убежища считаются в игровом потоке, поэтому за один обход - не больше стольких. */
+    private static final int refugesPerUpdate = 2;
     /** С какого расстояния отряд откликается на пролом и на зов (мировые единицы: 40 и 30 клеток). */
     public static final float breachAttract = 320f, callReach = 240f;
     /** Свои не дальше этого от разрушенной постройки - значит, это их пролом. */
@@ -29,7 +34,12 @@ public class Squads{
     public final Hotspots hotspots = new Hotspots();
     private final Seq<Squad> list = new Seq<>();
     private final Supports supports = new Supports();
+    private final Refuges refuges = new Refuges();
     private float now, timer;
+    /** Сколько убежищ ещё можно посчитать за этот обход. */
+    private int refugeBudget;
+    /** Черновики подсчёта сил противника. */
+    private float foeDps, foeHealth, foeAirDps;
 
     public Squads(Brain brain){
         this.brain = brain;
@@ -62,7 +72,8 @@ public class Squads{
     /** Раз в тик из общего цикла мода. */
     public void update(float delta){
         now += delta;
-        if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)){
+        if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
+            && !brain.uses(Tactic.retreat)){
             if(list.size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -82,6 +93,7 @@ public class Squads{
             Squad squad = list.get(i);
             measure(squad);
         }
+        refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
         for(int i = 0; i < list.size; i++) decide(list.get(i));
         brain.perf.squads.add(System.nanoTime() - start);
@@ -92,7 +104,8 @@ public class Squads{
     }
 
     private static float vitality(Unit unit){
-        return unit.health + unit.shield;
+        //сбитое силовое поле уходит в глубокий минус - это перезарядка, а не потери
+        return unit.health + Math.max(0f, unit.shield);
     }
 
     private void prune(){
@@ -139,8 +152,9 @@ public class Squads{
             float bestDistance = SquadRules.joinRadius * SquadRules.joinRadius;
             for(int s = 0; s < list.size; s++){
                 Squad squad = list.get(s);
-                //к уже ударившим не присоединяются: новички сначала соберутся сами
-                if(squad.team != unit.team || squad.kind != kind || squad.state == Squad.State.assault
+                //к уже ударившим не присоединяются: новички сначала соберутся сами. К бегущим тоже -
+                //только когда те остановятся перегруппироваться
+                if(squad.team != unit.team || squad.kind != kind || !takesRecruits(squad)
                     || squad.members.size >= SquadRules.maxSize) continue;
                 float distance = unit.dst2(squad.x, squad.y);
                 if(distance <= bestDistance){
@@ -154,6 +168,10 @@ public class Squads{
             }
             join(best, m);
         }
+    }
+
+    private static boolean takesRecruits(Squad squad){
+        return squad.state == Squad.State.march || squad.state == Squad.State.gather || squad.regrouping();
     }
 
     private void join(Squad squad, Member m){
@@ -185,6 +203,11 @@ public class Squads{
                 }
                 a.lastDanger = Math.max(a.lastDanger, b.lastDanger);
                 a.lastFront = Math.max(a.lastFront, b.lastFront);
+                //память о потерях и отступлениях не теряется: иначе слияние давало бы новые попытки
+                a.losses.addAll(b.losses);
+                a.lastTurretHit = Math.max(a.lastTurretHit, b.lastTurretHit);
+                a.retreats = Math.max(a.retreats, b.retreats);
+                a.retreatReadyAt = Math.max(a.retreatReadyAt, b.retreatReadyAt);
                 list.remove(k);
                 center(a);
             }
@@ -193,16 +216,27 @@ public class Squads{
 
     private void measure(Squad squad){
         int light = 0, medium = 0, heavy = 0, count = 0, ready = 0;
-        float health = 0f, hitSize = 0f;
+        float health = 0f, hitSize = 0f, alive = 0f, dps = 0f;
+        boolean unitThreat = false;
+        Intel intel = brain.intel(squad.team);
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             Unit unit = m.unit;
             int own = ThreatCost.toughness(unit.type.health);
             if(dangerousAt(squad.team, squad.flying(), own, unit.x, unit.y)) squad.lastDanger = now;
+            if(intel != null && intel.grid.sample(squad.flying() ? intel.grid.mobileAir : intel.grid.mobileGround,
+                unit.x, unit.y) > 0f) unitThreat = true;
 
             float vitality = vitality(unit);
             if(m.anchor() == null){
-                if(vitality < m.vitality) squad.lost += m.vitality - vitality;
+                if(vitality < m.vitality){
+                    float hurt = m.vitality - vitality;
+                    squad.lost += hurt;
+                    squad.losses.add(now, hurt);
+                    if(underTurrets(intel, squad.flying(), unit)) squad.lastTurretHit = now;
+                }
+                alive += vitality;
+                dps += Math.max(0f, unit.type.estimateDps());
                 count++;
                 health += unit.maxHealth;
                 hitSize += unit.hitSize;
@@ -213,6 +247,9 @@ public class Squads{
             }
             m.vitality = vitality;
         }
+        squad.alive = alive;
+        squad.dps = dps;
+        squad.unitThreat = unitThreat;
         squad.eligible = count;
         squad.ready = ready;
         squad.totalHealth = health;
@@ -221,7 +258,23 @@ public class Squads{
         if(count > 0) squad.toughness = SquadRules.medianToughness(light, medium, heavy);
     }
 
+    private static boolean underTurrets(@Nullable Intel intel, boolean air, Unit unit){
+        return intel != null && intel.grid.sample(air ? intel.grid.routeAir : intel.grid.routeGround, unit.x, unit.y) > 0f;
+    }
+
     private void decide(Squad squad){
+        boolean running = squad.state == Squad.State.retreat, doomed = squad.state == Squad.State.charge;
+        if((running || doomed) && !brain.uses(Tactic.retreat)){
+            squad.state = Squad.State.march;
+            squad.refuge = null;
+            running = doomed = false;
+        }
+        if(running || doomed || considerRetreat(squad)){
+            squad.rush = null;
+            if(running) carryOn(squad);
+            return;
+        }
+
         boolean answering = brain.uses(Tactic.callBreach);
         squad.rush = answering && !squad.flying() ? breachFor(squad) : null;
 
@@ -241,6 +294,165 @@ public class Squads{
             && SquadRules.calmedDown(now - squad.since, now - squad.lastDanger)){
             squad.state = Squad.State.march;
         }
+    }
+
+    /** Не пора ли уносить ноги. @return true - отряд только что начал отступать или пошёл до конца */
+    private boolean considerRetreat(Squad squad){
+        if(!brain.uses(Tactic.retreat) || now < squad.retreatReadyAt) return false;
+        float lost = squad.losses.sum(now);
+        if(!(lost > 0f)) return false;
+        float share = lost / (squad.alive + lost);
+        //с меньшими потерями никуда не бегут - дальше можно не считать
+        if(share < RetreatRules.unitShare || runners(squad) == 0) return false;
+        Intel intel = brain.intel(squad.team);
+        if(intel == null) return false;
+
+        float theirs = 0f;
+        foeDps = foeHealth = foeAirDps = 0f;
+        if(squad.unitThreat){
+            measureFoes(squad);
+            theirs = RetreatRules.strength(foeDps, foeHealth);
+        }
+        boolean turretFire = now - squad.lastTurretHit <= LossWindow.ticks && !pushingThrough(squad);
+        RetreatRules.Cause cause = RetreatRules.cause(share, turretFire,
+            RetreatRules.strength(squad.dps, squad.alive), theirs, covered(intel, squad));
+        if(cause == RetreatRules.Cause.none) return false;
+
+        if(RetreatRules.exhausted(squad.retreats)){
+            squad.state = Squad.State.charge;
+            squad.since = now;
+            return true;
+        }
+        if(refugeBudget <= 0) return false;
+        boolean againstAir = cause == RetreatRules.Cause.units && foeAirDps * 2f > foeDps;
+        if(!findRefuge(intel, squad, againstAir) || !RetreatRules.worthRunning(cause, refugeDistance(squad))){
+            //бежать некуда или слишком далеко: не пересчитываем это на каждом обходе
+            squad.refuge = null;
+            squad.retreatReadyAt = now + RetreatRules.refugeTicks;
+            return false;
+        }
+        squad.state = Squad.State.retreat;
+        squad.since = now;
+        squad.regroupAt = Member.never;
+        squad.retreats++;
+        squad.losses.clear();
+        return true;
+    }
+
+    /** Отступающий отряд: обновляет дороги в убежище, замечает, что добежал, и заканчивает отход. */
+    private void carryOn(Squad squad){
+        //погоня не стоит на месте, и безопасное место переезжает вместе с ней
+        if(now - squad.refugeAt >= RetreatRules.refugeTicks && refugeBudget > 0){
+            Intel intel = brain.intel(squad.team);
+            if(intel == null || !findRefuge(intel, squad, squad.againstAir)){
+                endRetreat(squad);
+                return;
+            }
+            refugeDistance(squad);
+        }
+
+        int fighters = 0, safe = 0;
+        for(int i = 0; i < squad.members.size; i++){
+            Member m = squad.members.get(i);
+            if(!runner(m)) continue;
+            fighters++;
+            if(squad.refuge.arrived(m.unit.x, m.unit.y)) safe++;
+        }
+        if(fighters == 0){
+            endRetreat(squad);
+        }else if(squad.regroupAt == Member.never){
+            if(RetreatRules.arrived(fighters, safe, now - squad.since)) squad.regroupAt = now;
+        }else if(now - squad.regroupAt >= RetreatRules.regroupTicks){
+            endRetreat(squad);
+        }
+    }
+
+    private void endRetreat(Squad squad){
+        squad.state = Squad.State.march;
+        squad.refuge = null;
+        squad.regroupAt = Member.never;
+        squad.retreatReadyAt = now + RetreatRules.cooldownTicks;
+        squad.losses.clear();
+    }
+
+    private boolean findRefuge(Intel intel, Squad squad, boolean againstAir){
+        refugeBudget--;
+        Refuge found = refuges.find(intel, squad, againstAir);
+        if(found == null) return false;
+        squad.refuge = found;
+        squad.refugeAt = now;
+        squad.againstAir = againstAir;
+        return true;
+    }
+
+    /**
+     * Сколько по прямой бежать тому, кто ближе всех к середине отряда (сама середина может оказаться
+     * в стене). Заодно запоминает, куда он выбежит. Если дороги для него нет - бесконечность.
+     */
+    private float refugeDistance(Squad squad){
+        Unit middle = null;
+        float best = Float.MAX_VALUE;
+        for(int i = 0; i < squad.members.size; i++){
+            Member m = squad.members.get(i);
+            if(!runner(m)) continue;
+            float distance = m.unit.dst2(squad.x, squad.y);
+            if(distance < best){
+                best = distance;
+                middle = m.unit;
+            }
+        }
+        if(middle == null || !squad.refuge.trace(middle.x, middle.y)) return Float.POSITIVE_INFINITY;
+        squad.refugeX = squad.refuge.spotX();
+        squad.refugeY = squad.refuge.spotY();
+        return middle.dst(squad.refugeX, squad.refugeY);
+    }
+
+    /** Побежит ли этот участник, когда отряд отступает: саппорт идёт за опекаемым, смертник и застрявший не бегут. */
+    private static boolean runner(Member m){
+        return m.anchor() == null && m.owner.canRetreat();
+    }
+
+    private static int runners(Squad squad){
+        int count = 0;
+        for(int i = 0; i < squad.members.size; i++){
+            if(runner(squad.members.get(i))) count++;
+        }
+        return count;
+    }
+
+    /** Складывает вооружённых юнитов противника рядом, способных стрелять по этому отряду. */
+    private void measureFoes(Squad squad){
+        Units.nearbyEnemies(squad.team, squad.x, squad.y, RetreatRules.foeRadius, unit -> {
+            if(unit.dead || unit.team == Team.derelict) return;
+            float dps = unit.type.estimateDps();
+            if(!(dps > 0f) || !(squad.flying() ? unit.type.targetAir : unit.type.targetGround)) return;
+            foeDps += dps;
+            foeHealth += vitality(unit);
+            if(unit.type.flying) foeAirDps += dps;
+        });
+    }
+
+    private static boolean covered(Intel intel, Squad squad){
+        float reach2 = RetreatRules.coverRadius * RetreatRules.coverRadius;
+        for(int i = 0; i < intel.ownTurrets.size; i += 2){
+            float dx = intel.ownTurrets.get(i) - squad.x, dy = intel.ownTurrets.get(i + 1) - squad.y;
+            if(dx * dx + dy * dy <= reach2) return true;
+        }
+        return false;
+    }
+
+    /** У своего пролома и у самого ядра от турелей не бегут: цель уже в руках. */
+    private boolean pushingThrough(Squad squad){
+        if(hotspots.nearest(Hotspots.Kind.breach, squad.team.id, squad.x, squad.y, RetreatRules.breaking) != null){
+            return true;
+        }
+        Seq<Building> cores = indexer.getEnemy(squad.team, BlockFlag.core);
+        for(int i = 0; i < cores.size; i++){
+            Building core = cores.get(i);
+            float dx = core.x - squad.x, dy = core.y - squad.y;
+            if(dx * dx + dy * dy <= RetreatRules.finalPush * RetreatRules.finalPush) return true;
+        }
+        return false;
     }
 
     private void attack(Squad squad, boolean leaveStragglers){
@@ -362,13 +574,34 @@ public class Squads{
         return unit.within(spot.x(), spot.y(), rushRange) ? spot : null;
     }
 
+    /** Дороги, по которым этот юнит сейчас должен отступать, или null. */
+    public @Nullable Refuge retreatOf(SquadMember owner, Unit unit){
+        Member m = owner.member();
+        Squad squad = m.squad;
+        if(squad == null || m.unit != unit || squad.state != Squad.State.retreat || !runner(m)
+            || !brain.uses(Tactic.retreat)) return null;
+        return squad.refuge;
+    }
+
+    /** Идёт ли отряд этого юнита до конца: тогда никаких хитростей, только кратчайшая дорога. */
+    public boolean charging(SquadMember owner, Unit unit){
+        Member m = owner.member();
+        Squad squad = m.squad;
+        return squad != null && m.unit == unit && squad.state == Squad.State.charge && brain.uses(Tactic.retreat);
+    }
+
     /** Погиб кто-то из врагов игрока. */
     public void unitLost(Unit unit){
         if(unit.controller() instanceof SquadMember owner){
             Member m = owner.member();
             Squad squad = m.squad;
             if(squad != null && m.unit == unit){
-                if(squad.state == Squad.State.gather && m.anchor() == null) squad.lost += m.vitality;
+                if(m.anchor() == null){
+                    if(squad.state == Squad.State.gather) squad.lost += m.vitality;
+                    //всё, что у него оставалось на прошлом обходе, - тоже потеря отряда
+                    squad.losses.add(now, m.vitality);
+                    if(underTurrets(brain.intel(squad.team), squad.flying(), unit)) squad.lastTurretHit = now;
+                }
                 squad.members.remove(m, true);
                 forget(m);
             }

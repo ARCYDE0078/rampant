@@ -10,7 +10,7 @@ public enum Tactic{
     rally(400, true),
     support(500, true),
     callBreach(600, true),
-    retreat(800, false),
+    retreat(800, true),
     kiting(900, false),
     novaFlight(1000, false),
     transport(1200, false),

@@ -19,6 +19,8 @@ final class SupportSteering{
     private static final Vec2 heading = new Vec2(), move = new Vec2();
 
     private final GroundSteering steering;
+    /** Пытался ли на последнем ходу куда-то идти: добежавший до места стоит, и это не застревание. */
+    boolean walking;
 
     SupportSteering(GroundSteering steering){
         this.steering = steering;
@@ -27,6 +29,7 @@ final class SupportSteering{
     /** @return false - вести юнита за опекаемым не получается, пусть действует обычный ИИ */
     boolean follow(RampantGroundAI ai, Unit unit, Unit anchor){
         steering.clear();
+        walking = false;
         if(unit.type.flowfieldPathType == Pathfinder.costNone) return false;
 
         float gap = Math.min(Supports.auraReach(unit.type) * reachShare,
@@ -42,6 +45,7 @@ final class SupportSteering{
         float distance = unit.dst(x, y);
         if(distance > standRadius){
             if(DirectPath.clear(unit, x, y)){
+                walking = true;
                 move.set(x - unit.x, y - unit.y).setLength(ai.prefSpeed() * Math.min(1f, distance / slowRadius));
                 unit.movePref(move);
             }else if(!approach(ai, unit, anchor)){
@@ -83,6 +87,7 @@ final class SupportSteering{
         if(field == null || tile == null || other == null) return false;
         int mine = field.dist[tile.x + tile.y * field.width], theirs = field.dist[other.x + other.y * field.width];
         if(mine != FieldSolver.unreachable && (theirs == FieldSolver.unreachable || mine > theirs)){
+            walking = true;
             ai.pathfind(Pathfinder.fieldCore, true, false);
         }
         return true;

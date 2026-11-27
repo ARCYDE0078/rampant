@@ -58,30 +58,30 @@ public class SquadTests{
 
     // --- приёмы ---
 
-    private void unlock(Tactic tactic){
+    void unlock(Tactic tactic){
         state.rules.tags.put(Experience.tagXp, String.valueOf(tactic.threshold + 10f));
     }
 
-    private Building core(){
+    Building core(){
         Building core = world.build(10, 10);
         core.maxHealth = core.health = 1e9f;
         return core;
     }
 
-    private Unit spawn(UnitType type, int tx, int ty){
+    Unit spawn(UnitType type, int tx, int ty){
         Unit unit = type.spawn(Team.crux, tx * tilesize, ty * tilesize);
         unit.maxHealth = unit.health = 1e9f;
         return unit;
     }
 
-    private static boolean holding(Unit unit){
+    static boolean holding(Unit unit){
         if(unit.controller() instanceof RampantGroundAI g) return g.holding();
         if(unit.controller() instanceof RampantSuicideAI s) return s.holding();
         if(unit.controller() instanceof RampantFlyingAI f) return f.holding();
         return false;
     }
 
-    private static Squad squadOf(Unit unit){
+    static Squad squadOf(Unit unit){
         return unit.controller() instanceof SquadMember m ? m.member().squad() : null;
     }
 
@@ -94,17 +94,17 @@ public class SquadTests{
     }
 
     /** Крутит тики; пока идёт игровой фоновый поиск пути, даёт ему немного настоящего времени. */
-    private void tick(){
+    void tick(){
         rig.step(1);
         Threads.sleep(1);
     }
 
-    private void ticks(int count){
+    void ticks(int count){
         for(int i = 0; i < count; i++) rig.step(1);
     }
 
     /** Стена поперёк карты с одним проходом, а за ним турели: обойти их нельзя, только пройти под огнём. */
-    private Building[] chokeMap(boolean pen){
+    Building[] chokeMap(boolean pen){
         rig.map(150, 70, tiles -> {
             for(int y = 0; y < 70; y++){
                 if(y < 30 || y > 40) tiles.getn(60, y).setBlock(Blocks.stoneWall);
@@ -126,7 +126,7 @@ public class SquadTests{
         return turrets;
     }
 
-    private static void keepLoaded(Building[] turrets){
+    static void keepLoaded(Building[] turrets){
         for(Building t : turrets) Rig.fill(t, Items.copper);
     }
 

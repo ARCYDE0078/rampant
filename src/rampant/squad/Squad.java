@@ -13,7 +13,11 @@ public final class Squad{
         /** Копится перед огнём. */
         gather,
         /** Ударил: никто никого не ждёт. */
-        assault
+        assault,
+        /** Отходит в безопасное место, а там перегруппировывается. */
+        retreat,
+        /** Отступать больше некуда: идёт до конца кратчайшей дорогой, и так до последнего. */
+        charge
     }
 
     /** Способ передвижения летающих; у наземных это тип проходимости игры. */
@@ -36,6 +40,24 @@ public final class Squad{
     int eligible, ready, toughness = ThreatCost.light;
     /** Пролом, на который отряд откликается. */
     @Nullable Hotspots.Spot rush;
+
+    /** Потери здоровья и щитов за последние секунды - по ним решают, не пора ли отходить. */
+    final LossWindow losses = new LossWindow();
+    /** Когда последний раз кто-то терял здоровье там, куда достают турели. */
+    float lastTurretHit = Member.never;
+    /** Здоровье со щитами и урон в секунду всех бойцов: боевая сила отряда. */
+    float alive, dps;
+    /** Достают ли до кого-то из отряда юниты противника. */
+    boolean unitThreat;
+    /** Сколько раз уже отступали и с какого момента можно снова. */
+    int retreats;
+    float retreatReadyAt;
+    /** Во время отступления: дороги в безопасные места, когда они посчитаны и с какого момента стоим там. */
+    @Nullable Refuge refuge;
+    float refugeAt, regroupAt = Member.never;
+    /** Куда выведет эта дорога и прячемся ли мы в первую очередь от авиации. */
+    float refugeX, refugeY;
+    boolean againstAir;
 
     Squad(Team team, int kind){
         this.team = team;
@@ -104,5 +126,23 @@ public final class Squad{
 
     public @Nullable Hotspots.Spot rush(){
         return rush;
+    }
+
+    /** Уже добежали и стоят, перегруппировываясь. */
+    public boolean regrouping(){
+        return state == State.retreat && regroupAt != Member.never;
+    }
+
+    public int retreats(){
+        return retreats;
+    }
+
+    /** Куда отступают; имеет смысл только в состоянии retreat. */
+    public float refugeX(){
+        return refugeX;
+    }
+
+    public float refugeY(){
+        return refugeY;
     }
 }

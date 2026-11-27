@@ -11,5 +11,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
     src/rampant/path/FieldSolver.java src/rampant/path/ThreatCost.java \
     src/rampant/path/RouteField.java src/rampant/path/RouteBuilder.java \
     src/rampant/squad/SquadRules.java src/rampant/squad/Hotspots.java src/rampant/squad/Anchoring.java \
+    src/rampant/squad/RetreatRules.java src/rampant/squad/LossWindow.java src/rampant/squad/Refuge.java \
+    src/rampant/logic/StuckWatch.java \
     devtest/unit/*.java
 "$JDK/bin/java" -cp "$OUT" UnitTests

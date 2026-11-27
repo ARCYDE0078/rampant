@@ -42,7 +42,7 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
     private float planTimer;
     private @Nullable Building goal;
     /** Долетели и атакуем: цель не меняем, пока она жива и рядом. */
-    private boolean engaged, routing, holding;
+    private boolean engaged, routing, holding, fleeing;
 
     public RampantFlyingAI(Brain brain){
         this.brain = brain;
@@ -54,8 +54,18 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
     }
 
     @Override
+    public boolean canRetreat(){
+        return true;
+    }
+
+    @Override
     public Routes.Slot routeSlot(){
         return slot;
+    }
+
+    /** Отступал ли на последнем ходу. */
+    public boolean fleeing(){
+        return fleeing;
     }
 
     /** Ждал ли своих на последнем ходу. */
@@ -79,9 +89,18 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember{
     @Override
     public void updateMovement(){
         slot = null;
-        routing = holding = false;
+        routing = holding = fleeing = false;
 
-        if(!brain.uses(Tactic.airAvoid) || !unit.hasWeapons() || !unit.isFlying()){
+        Refuge refuge = brain.squads.retreatOf(this, unit);
+        if(refuge != null && RetreatSteering.step(brain, this, this, unit, refuge)){
+            forget();
+            fleeing = true;
+            return;
+        }
+
+        //идущему до конца обходы не нужны - только обычная атака игры
+        if(brain.squads.charging(this, unit)
+            || !brain.uses(Tactic.airAvoid) || !unit.hasWeapons() || !unit.isFlying()){
             forget();
             planTimer = 0f;
             super.updateMovement();

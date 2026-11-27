@@ -35,6 +35,8 @@ public class Intel{
     /** Замеченные турели: позиция -> id блока. Если на том же месте построили другую, она снова неизвестна. */
     private final IntIntMap seen = new IntIntMap();
     private final IntSeq blockIds = new IntSeq();
+    /** Свои стреляющие турели, пары x, y. */
+    public final FloatSeq ownTurrets = new FloatSeq();
 
     /** Ценность по id блока; NaN - ещё не считали. */
     private float[] valueCache;
@@ -55,6 +57,7 @@ public class Intel{
         scanTurrets();
         updateSeen();
         rasterize(recon);
+        updateCover();
 
         float keep = (float)Math.pow(0.5, ticks / routeHalfLife);
         IntelGrid.follow(grid.routeGround, grid.ground, keep);
@@ -71,17 +74,9 @@ public class Intel{
             Building build = found.get(i);
             if(!(build instanceof BaseTurret.BaseTurretBuild turret) || !build.isValid()) continue;
 
-            boolean hitsGround, hitsAir;
-            if(build.block instanceof Turret type){
-                hitsGround = type.targetGround;
-                hitsAir = type.targetAir;
-            }else if(build.block instanceof TractorBeamTurret type){
-                hitsGround = type.targetGround;
-                hitsAir = type.targetAir;
-            }else{
-                //строительные турели и ПВО по снарядам юнитов не бьют
-                continue;
-            }
+            //строительные турели и ПВО по снарядам юнитов не бьют
+            boolean hitsGround = hits(build.block, false), hitsAir = hits(build.block, true);
+            if(!hitsGround && !hitsAir) continue;
 
             float dps = dpsOf(turret);
             if(!(dps > 0f)) dps = 0f;
@@ -97,6 +92,38 @@ public class Intel{
             info.seen = seen.get(info.pos, -1) == build.block.id;
             turrets.add(info);
             blockIds.add(build.block.id);
+        }
+    }
+
+    private static boolean hits(Block block, boolean air){
+        if(block instanceof Turret type) return air ? type.targetAir : type.targetGround;
+        if(block instanceof TractorBeamTurret type) return air ? type.targetAir : type.targetGround;
+        return false;
+    }
+
+    /** Где отступающих прикроют свои: только турели, которые способны стрелять прямо сейчас. */
+    private void updateCover(){
+        IntelGrid.clear(grid.coverGround);
+        IntelGrid.clear(grid.coverAir);
+        ownTurrets.clear();
+
+        Seq<Building> found = indexer.getFlagged(team, BlockFlag.turret);
+        for(int i = 0; i < found.size; i++){
+            Building build = found.get(i);
+            if(!(build instanceof BaseTurret.BaseTurretBuild turret) || !build.isValid()) continue;
+
+            boolean hitsGround = hits(build.block, false), hitsAir = hits(build.block, true);
+            if(!hitsGround && !hitsAir) continue;
+            float dps = dpsOf(turret);
+            if(!(dps > 0f)) continue;
+
+            ownTurrets.add(build.x, build.y);
+            //запас здесь внутрь: у самого края прикрытия противника турель ещё не достанет
+            float radius = turret.range() - rangeMargin;
+            float minRange = build instanceof Turret.TurretBuild tb ? tb.minRange() : 0f;
+            float minRadius = minRange > 0f ? minRange + rangeMargin : 0f;
+            if(hitsGround) grid.addDisc(grid.coverGround, build.x, build.y, radius, minRadius, dps);
+            if(hitsAir) grid.addDisc(grid.coverAir, build.x, build.y, radius, minRadius, dps);
         }
     }
 
