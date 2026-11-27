@@ -13,6 +13,6 @@ rm -rf "$OUT" && mkdir -p "$OUT"
     src/rampant/squad/SquadRules.java src/rampant/squad/Hotspots.java src/rampant/squad/Anchoring.java \
     src/rampant/squad/RetreatRules.java src/rampant/squad/LossWindow.java src/rampant/squad/Refuge.java \
     src/rampant/logic/StuckWatch.java src/rampant/logic/KiteRules.java src/rampant/logic/FlightRules.java \
-    src/rampant/logic/TransportRules.java \
+    src/rampant/logic/TransportRules.java src/rampant/logic/PincerRules.java \
     devtest/unit/*.java
 "$JDK/bin/java" -cp "$OUT" UnitTests

@@ -20,6 +20,15 @@ public final class Squad{
         charge
     }
 
+    /** Роль в клещах. */
+    public enum Role{
+        none,
+        /** Шумит на обычной дороге: идёт напрямую и никого не ждёт. */
+        decoy,
+        /** Основные силы: заходят по дороге в обход. */
+        flank
+    }
+
     /** Способ передвижения летающих; у наземных это тип проходимости игры. */
     static final int flyingKind = -1;
 
@@ -27,6 +36,10 @@ public final class Squad{
     final int kind;
     final Seq<Member> members = new Seq<>(false);
     State state = State.march;
+    Role role = Role.none;
+    /** Когда отряд появился и пробовали ли его уже делить: второй раз не пытаются. */
+    float born;
+    boolean pincerChecked;
     /** Середина отряда. */
     float x, y;
     float rallyX, rallyY, rallyRadius;
@@ -66,6 +79,10 @@ public final class Squad{
 
     public State state(){
         return state;
+    }
+
+    public Role role(){
+        return role;
     }
 
     public boolean flying(){

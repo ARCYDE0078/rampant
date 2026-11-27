@@ -28,7 +28,8 @@ public class Overlay{
     private static final Color gatherColor = Color.valueOf("fff48a"), assaultColor = Color.valueOf("ff4a4a"),
         escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
-        carryColor = Color.valueOf("a98bff");
+        carryColor = Color.valueOf("a98bff"), flankColor = Color.valueOf("4a7bff"),
+        decoyColor = Color.valueOf("b0ff3d");
 
     private final Brain brain;
 
@@ -116,7 +117,7 @@ public class Overlay{
             RouteField field = slot.field();
             if(field == null) continue;
 
-            Draw.color(slot.air ? airRouteColor : groundRouteColors[slot.toughness], 0.75f);
+            Draw.color(slot.air ? airRouteColor : slot.flank() ? flankColor : groundRouteColors[slot.toughness], 0.75f);
             //лёгкие линии шире, тяжёлые уже - там, где дороги совпадают, видно все цвета
             Lines.stroke(slot.air ? 2f : 4f - slot.toughness);
             for(int[] path : field.paths){
@@ -169,6 +170,12 @@ public class Overlay{
                 Draw.color(assaultColor);
                 Lines.stroke(3f);
                 Lines.poly(squad.x(), squad.y(), 3, 18f, 90f);
+            }
+            if(squad.role() != Squad.Role.none){
+                //клещи: синий ромб - заходят в обход, салатовый - шумят на прямой дороге
+                Draw.color(squad.role() == Squad.Role.flank ? flankColor : decoyColor, 0.95f);
+                Lines.stroke(2.5f);
+                Lines.square(squad.x(), squad.y(), 22f, 45f);
             }
             Draw.color(escortColor, 0.8f);
             Lines.stroke(1.5f);

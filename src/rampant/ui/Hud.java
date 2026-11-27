@@ -117,6 +117,17 @@ public class Hud{
             else calls++;
         }
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
+        if(brain.uses(Tactic.pincers)) appendPincers();
+    }
+
+    private void appendPincers(){
+        int flanking = 0, decoys = 0;
+        for(Pincers.Plan plan : brain.squads.pincers.plans()){
+            if(!plan.active()) continue;
+            flanking += plan.flank().size();
+            if(plan.decoy() != null) decoys += plan.decoy().size();
+        }
+        text.append(Core.bundle.format("rampant.hud.pincers", flanking, decoys)).append('\n');
     }
 
     /** Перевозчики на время рейса выходят из отрядов, поэтому считаем их по всем юнитам. */

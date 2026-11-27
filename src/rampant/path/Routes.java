@@ -62,6 +62,18 @@ public class Routes{
         private int tilesVersion = -1;
         private final IntSeq starts = new IntSeq();
         private TargetProbe probe;
+        /** Добавочная цена по крупным клеткам: только у дорог в обход, иначе null. */
+        private int[] extra;
+        /**
+         * Клетка, откуда оценивали обход: заменяет ему точки появления. Без неё линия обхода на карте не
+         * появилась бы: при первом расчёте по этому полю ещё никто не идёт, а из-за юнитов поле не пересчитывают.
+         */
+        private int from = -1;
+
+        /** Дорога в обход главной - для клещей. */
+        public boolean flank(){
+            return extra != null;
+        }
 
         Slot(Team team, boolean air, int costType, int toughness, BlockFlag goal){
             this.team = team;
@@ -161,6 +173,43 @@ public class Routes{
         if(slot == null) slot = add(key, new Slot(team, true, 0, toughness, goal));
         slot.lastUsed = now;
         return slot;
+    }
+
+    /**
+     * Наземная дорога в обход: как обычная, но с добавочной ценой по крупным клеткам. Метка разделяет
+     * разные обходы - под одной меткой добавка не меняется.
+     */
+    public Slot flank(Team team, int costType, int toughness, int tag, int[] extra, int from){
+        String key = "f" + team.id + ":" + costType + ":" + toughness + ":" + tag;
+        Slot slot = slots.get(key);
+        if(slot == null){
+            slot = new Slot(team, false, costType, toughness, null);
+            slot.extra = extra;
+            slot.from = from;
+            add(key, slot);
+        }
+        slot.lastUsed = now;
+        return slot;
+    }
+
+    /**
+     * Во что обходится наземная дорога без всяких добавок: стены и прочее по меркам игры плюс огонь.
+     * Так честно сравнивать главную дорогу и обход: их собственные цены посчитаны по-разному.
+     * Зовётся из игрового потока; клеток в дороге немного.
+     */
+    public long plainCost(Intel intel, int costType, int toughness, int[] path, int count){
+        Pathfinder.PathCost cost = Pathfinder.costTypes.get(costType);
+        IntelGrid grid = intel.grid;
+        int width = world.width();
+        long sum = 0;
+        for(int i = 0; i < count; i++){
+            int x = path[i] % width, y = path[i] / width;
+            int base = cost.getCost(intel.team.id, pathfinder.get(x, y));
+            if(base < 0) continue;
+            sum += (long)base * ThreatCost.scale + ThreatCost.penalty(
+                grid.sample(grid.routeGround, x * tilesize, y * tilesize), toughness, ThreatCost.groundMax);
+        }
+        return sum;
     }
 
     private Slot add(String key, Slot slot){
@@ -286,9 +335,11 @@ public class Routes{
         for(int i = 0; i < list.size; i++){
             Slot slot = list.get(i);
             slot.starts.clear();
-            if(!slot.air && state.rules.waves && slot.team == state.rules.waveTeam){
+            //по обходам волны от точек появления не ходят - только отряды, которым он назначен
+            if(!slot.air && !slot.flank() && state.rules.waves && slot.team == state.rules.waveTeam){
                 for(var spawn : spawner.getSpawns()) slot.starts.add(spawn.array());
             }
+            if(slot.from >= 0 && slot.from < width * height) slot.starts.add(slot.from);
         }
 
         var units = Groups.unit;
@@ -335,6 +386,9 @@ public class Routes{
         int[] sources = slot.probe.positions(slot.team, tmpTargets).toArray();
         int[] penalty = penalties(intel.grid.routeGround, slot.toughness, ThreatCost.groundMax);
         if(penaltyHook != null) penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
+        if(slot.extra != null && slot.extra.length == penalty.length){
+            for(int i = 0; i < penalty.length; i++) penalty[i] += slot.extra[i];
+        }
 
         if(slot.submitted && slot.tilesVersion == tilesVersion && Arrays.equals(slot.penalty, penalty)
             && Arrays.equals(slot.sources, sources)) return null;

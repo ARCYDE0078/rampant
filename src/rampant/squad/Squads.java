@@ -35,6 +35,7 @@ public class Squads{
     private final Seq<Squad> list = new Seq<>();
     private final Supports supports = new Supports();
     private final Refuges refuges = new Refuges();
+    public final Pincers pincers;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -43,6 +44,7 @@ public class Squads{
 
     public Squads(Brain brain){
         this.brain = brain;
+        pincers = new Pincers(brain);
     }
 
     /** Новая карта. */
@@ -53,6 +55,7 @@ public class Squads{
     }
 
     private void release(){
+        pincers.reset();
         for(int i = 0; i < list.size; i++){
             Seq<Member> members = list.get(i).members;
             for(int j = 0; j < members.size; j++) forget(members.get(j));
@@ -73,7 +76,7 @@ public class Squads{
     public void update(float delta){
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
-            && !brain.uses(Tactic.retreat)){
+            && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers)){
             if(list.size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -93,6 +96,7 @@ public class Squads{
             Squad squad = list.get(i);
             measure(squad);
         }
+        pincers.update(this, list, now);
         refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
         for(int i = 0; i < list.size; i++) decide(list.get(i));
@@ -126,7 +130,7 @@ public class Squads{
         }
     }
 
-    private static void center(Squad squad){
+    static void center(Squad squad){
         float x = 0f, y = 0f;
         for(int i = 0; i < squad.members.size; i++){
             x += squad.members.get(i).unit.x;
@@ -155,7 +159,7 @@ public class Squads{
                 //к уже ударившим не присоединяются: новички сначала соберутся сами. К бегущим тоже -
                 //только когда те остановятся перегруппироваться
                 if(squad.team != unit.team || squad.kind != kind || !takesRecruits(squad)
-                    || squad.members.size >= SquadRules.maxSize) continue;
+                    || squad.role != Squad.Role.none || squad.members.size >= SquadRules.maxSize) continue;
                 float distance = unit.dst2(squad.x, squad.y);
                 if(distance <= bestDistance){
                     bestDistance = distance;
@@ -164,6 +168,7 @@ public class Squads{
             }
             if(best == null){
                 best = new Squad(unit.team, kind);
+                best.born = now;
                 list.add(best);
             }
             join(best, m);
@@ -198,10 +203,11 @@ public class Squads{
         float reach = SquadRules.joinRadius / 2f;
         for(int i = 0; i < list.size; i++){
             Squad a = list.get(i);
-            if(a.state != Squad.State.march) continue;
+            if(a.state != Squad.State.march || a.role != Squad.Role.none) continue;
             for(int k = list.size - 1; k > i; k--){
                 Squad b = list.get(k);
-                if(b.state != Squad.State.march || b.team != a.team || b.kind != a.kind
+                //половины клещей сначала стоят вплотную - слить их обратно было бы концом затеи
+                if(b.state != Squad.State.march || b.role != Squad.Role.none || b.team != a.team || b.kind != a.kind
                     || a.members.size + b.members.size > SquadRules.maxSize) continue;
                 float dx = a.x - b.x, dy = a.y - b.y;
                 if(dx * dx + dy * dy > reach * reach) continue;
@@ -217,13 +223,16 @@ public class Squads{
                 a.lastTurretHit = Math.max(a.lastTurretHit, b.lastTurretHit);
                 a.retreats = Math.max(a.retreats, b.retreats);
                 a.retreatReadyAt = Math.max(a.retreatReadyAt, b.retreatReadyAt);
+                //слившиеся - не новый отряд: иначе слияния откладывали бы клещи без конца
+                a.born = Math.min(a.born, b.born);
+                a.pincerChecked |= b.pincerChecked;
                 list.remove(k);
                 center(a);
             }
         }
     }
 
-    private void measure(Squad squad){
+    void measure(Squad squad){
         int light = 0, medium = 0, heavy = 0, count = 0, ready = 0;
         float health = 0f, hitSize = 0f, alive = 0f, dps = 0f;
         boolean unitThreat = false;
@@ -285,7 +294,8 @@ public class Squads{
         }
 
         boolean answering = brain.uses(Tactic.callBreach);
-        squad.rush = answering && !squad.flying() ? breachFor(squad) : null;
+        //заходящие в обход к проломам не сворачивают: это увело бы их обратно на ту же сторону
+        squad.rush = answering && !squad.flying() && squad.role != Squad.Role.flank ? breachFor(squad) : null;
 
         if(squad.state == Squad.State.gather){
             if(!brain.uses(Tactic.rally)){
@@ -293,10 +303,13 @@ public class Squads{
             }else if(answering && (breachFor(squad) != null || helpWanted(squad.team, earX(squad), earY(squad)))){
                 //кто-то уже дерётся или гибнет рядом - ждать отставших некогда, идут все
                 attack(squad, false);
+            }else if(pincers.strikeNow(squad, now)){
+                //приманка в бою - самое время; отставших не бросаем, без отряда они ушли бы прямой дорогой
+                attack(squad, false);
             }else{
                 SquadRules.Verdict verdict = SquadRules.rally(squad.eligible, squad.ready,
                     now - squad.lastFront <= SquadRules.frontLostTicks, now - squad.since, squad.lost, squad.totalHealth);
-                if(verdict == SquadRules.Verdict.attack) attack(squad, true);
+                if(verdict == SquadRules.Verdict.attack) attack(squad, squad.role == Squad.Role.none);
                 else if(verdict == SquadRules.Verdict.cancel) squad.state = Squad.State.march;
             }
         }else if(squad.state == Squad.State.assault
@@ -538,8 +551,8 @@ public class Squads{
         Squad squad = m.squad;
         if(squad == null || m.unit != unit) return false;
         if(front) squad.lastFront = squad.lastDanger = now;
-        //под огнём не стоят никогда
-        if(!safeHere || m.anchor() != null || !brain.uses(Tactic.rally)) return false;
+        //под огнём не стоят никогда; приманка не стоит вовсе - её дело шуметь
+        if(!safeHere || m.anchor() != null || !brain.uses(Tactic.rally) || squad.role == Squad.Role.decoy) return false;
 
         if(squad.state == Squad.State.march){
             if(!front || squad.eligible < SquadRules.minToRally) return false;

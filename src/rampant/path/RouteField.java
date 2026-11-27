@@ -42,4 +42,16 @@ public final class RouteField{
     public boolean onCorridor(int node){
         return corridor[node];
     }
+
+    /** Дорога из клетки до цели (или тупика), не длиннее out. @return сколько клеток записано */
+    public int trace(int start, int[] out){
+        int count = 0, node = start;
+        while(count < out.length){
+            out[count++] = node;
+            int next = next(node % width, node / width);
+            if(next < 0 || next == node) break;
+            node = next;
+        }
+        return count;
+    }
 }

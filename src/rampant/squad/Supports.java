@@ -51,8 +51,9 @@ public final class Supports{
                     supports.add(m);
                 }else{
                     m.anchor = null;
-                    //за летающими по земле не угнаться; саппорты друг за другом не ходят
-                    if(on && !m.unit.type.flying) candidates.add(m);
+                    //за летающими по земле не угнаться; саппорты друг за другом не ходят. За приманкой
+                    //клещей - тоже: она идёт шуметь, и саппорт ушёл бы за ней от основных сил
+                    if(on && !m.unit.type.flying && squads.get(s).role != Squad.Role.decoy) candidates.add(m);
                 }
             }
         }
