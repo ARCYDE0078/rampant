@@ -28,9 +28,14 @@ public final class ThreatCost{
         return toughness == light ? 80f : toughness == medium ? 300f : 3000f;
     }
 
+    /** Насколько плотный это огонь для такой живучести: 0 - спокойно, около 1 - хуже некуда. */
+    public static float share(float dps, int toughness){
+        if(!(dps > 0f)) return 0f;
+        return (float)(1.0 - Math.exp(-dps / dpsRef(toughness)));
+    }
+
     /** Добавка к стоимости клетки (уже умноженная на scale). */
     public static int penalty(float dps, int toughness, float max){
-        if(!(dps > 0f)) return 0;
-        return Math.round(max * scale * (float)(1.0 - Math.exp(-dps / dpsRef(toughness))));
+        return Math.round(max * scale * share(dps, toughness));
     }
 }

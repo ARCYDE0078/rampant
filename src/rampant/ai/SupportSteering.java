@@ -1,6 +1,5 @@
 package rampant.ai;
 
-import arc.math.*;
 import arc.math.geom.*;
 import mindustry.ai.*;
 import mindustry.core.*;
@@ -53,10 +52,6 @@ final class SupportSteering{
             }
         }
 
-        //то же, что делает после шага обычный наземный ИИ
-        if(unit.type.canBoost && unit.elevation > 0.001f && !unit.onSolid()){
-            unit.elevation = Mathf.approachDelta(unit.elevation, 0f, unit.type.descentSpeed);
-        }
         ai.faceTarget();
         return true;
     }

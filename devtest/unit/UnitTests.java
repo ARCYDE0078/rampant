@@ -16,6 +16,7 @@ public class UnitTests{
         SquadUnitTests.run();
         RetreatUnitTests.run();
         KiteUnitTests.run();
+        FlightUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);
     }

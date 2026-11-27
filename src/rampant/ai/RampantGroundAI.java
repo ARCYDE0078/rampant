@@ -15,17 +15,21 @@ import static mindustry.Vars.*;
 /**
  * Обычный наземный ИИ игры, но дорогу к ядру выбирает в обход турелей, копится с отрядом перед
  * огнём и отступает вместе с ним. Саппорт держится за спиной у крепкого союзника, а дальнобойный
- * расстреливает турели, оставаясь вне их досягаемости.
+ * расстреливает турели, оставаясь вне их досягаемости. Умеющий взлетать перелетает оборону.
  */
 public class RampantGroundAI extends GroundAI implements SquadMember{
     private final Brain brain;
     private final GroundSteering steering;
     private final SupportSteering support;
     private final KiteSteering kite;
+    private final FlightSteering flight;
     private final Member member = new Member(this);
     private final StuckWatch watch = new StuckWatch();
+    private final float[] probe = new float[2];
     /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
     private boolean following, fleeing, kiting;
+    /** Вёл ли на последнем ходу полёт: перелёт или посадка. */
+    private boolean flightRouting;
     /** Идёт ли юнит сейчас по нашей воле - только это проверяет антизастревание. */
     private boolean going;
 
@@ -34,12 +38,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
         steering = new GroundSteering(brain);
         support = new SupportSteering(steering);
         kite = new KiteSteering(brain);
+        flight = new FlightSteering(brain, steering);
     }
 
     @Override
     public void updateMovement(){
         steering.clear();
-        following = fleeing = kiting = going = false;
+        flight.clear();
+        following = fleeing = kiting = flightRouting = going = false;
         act();
         //занят другим - выбранная турель забыта, и оружие снова наводится как обычно
         if(!kiting) kite.drop();
@@ -54,6 +60,8 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
             if(refuge != null){
                 boolean away = !refuge.arrived(unit.x, unit.y);
                 if(RetreatSteering.step(brain, this, this, unit, refuge)){
+                    //не идём - добежали или дороги отсюда нет (мы над глубиной): тогда с негодного места уходим сами
+                    flight.settle(this, unit, !away || !refuge.next(unit.x, unit.y, probe));
                     fleeing = true;
                     going = away;
                     return;
@@ -61,10 +69,28 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
             }
             if(brain.uses(Tactic.support)){
                 Unit anchor = member.anchor();
-                if(anchor != null && support.follow(this, unit, anchor)){
-                    following = true;
-                    going = support.walking;
-                    return;
+                if(anchor != null){
+                    if(brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)){
+                        if(flight.escorts(unit, anchor)){
+                            steering.clear();
+                            flight.escort(this, unit, anchor);
+                            following = true;
+                            return;
+                        }
+                        //отстали за стеной: сперва решаем, не перелететь ли, а дальше полетим уже к нему
+                        if(flight.separated(unit, anchor) && flight.step(this, unit)){
+                            steering.clear();
+                            flightRouting = true;
+                            going = true;
+                            return;
+                        }
+                    }
+                    if(support.follow(this, unit, anchor)){
+                        flight.settle(this, unit, !support.walking);
+                        following = true;
+                        going = support.walking;
+                        return;
+                    }
                 }
             }
             if(brain.uses(Tactic.kiting) && !brain.squads.charging(this, unit) && kite.step(this, unit)){
@@ -72,8 +98,21 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
                 going = kite.walking;
                 Building turret = kite.aim(unit);
                 if(turret != null) aimAt(turret);
+                flight.settle(this, unit, !kite.walking);
                 return;
             }
+            if(brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
+                && !brain.squads.charging(this, unit) && flight.step(this, unit)){
+                steering.clear();
+                flightRouting = true;
+                going = true;
+                return;
+            }
+        }
+        if(flight.glide(this, unit)){
+            flightRouting = true;
+            faceTarget();
+            return;
         }
         super.updateMovement();
     }
@@ -117,7 +156,8 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
 
     @Override
     public Routes.Slot routeSlot(){
-        return steering.slot;
+        //летящему прокладывать нужно воздушную дорогу с его места
+        return flight.up() && flight.slot != null ? flight.slot : steering.slot;
     }
 
     /** Шёл ли юнит по нашему маршруту на последнем ходу. */
@@ -138,6 +178,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember{
     /** Вёл ли на последнем ходу себя как саппорт при опекаемом. */
     public boolean following(){
         return following;
+    }
+
+    /** Перелетал или садился ли на последнем ходу по нашей воле. */
+    public boolean flying(){
+        return flightRouting;
+    }
+
+    /** Хочет ли сейчас быть в воздухе. */
+    public boolean wantsAir(){
+        return flight.up();
     }
 
     /** Обстреливал ли на последнем ходу турель с безопасного расстояния. */
