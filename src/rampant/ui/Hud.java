@@ -81,6 +81,7 @@ public class Hud{
 
         if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)
             || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)) appendSquads();
+        if(brain.uses(Tactic.transport)) appendCarriers();
 
         text.append(Core.bundle.get("rampant.hud.perf"));
         for(Perf.Timer timer : brain.perf.all){
@@ -116,6 +117,19 @@ public class Hud{
             else calls++;
         }
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
+    }
+
+    /** Перевозчики на время рейса выходят из отрядов, поэтому считаем их по всем юнитам. */
+    private void appendCarriers(){
+        int loaded = 0, aboard = 0, fetching = 0;
+        for(Unit unit : Groups.unit){
+            if(!(unit.controller() instanceof Carrier carrier) || !Brain.isAiTeam(unit.team)) continue;
+            int passengers = TransportSteering.passengers(unit);
+            if(passengers > 0) loaded++;
+            aboard += passengers;
+            if(carrier.transport().pick() != null) fetching++;
+        }
+        text.append(Core.bundle.format("rampant.hud.carriers", loaded, aboard, fetching)).append('\n');
     }
 
     private static String fixed(float v){

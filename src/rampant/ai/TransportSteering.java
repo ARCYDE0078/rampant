@@ -400,8 +400,25 @@ public final class TransportSteering{
         for(Unit rider = cargo(pay); rider != null; rider = cargo(pay)){
             Tile tile = findSpot(unit, rider, forcedRadius, true);
             if(tile == null) tile = findSpot(unit, rider, forcedRadius, false);
+            //над сплошной стеной или океаном рядом сесть некуда, а оставить груз на борту нельзя: на паузе
+            //игра проверяет победу заново и пассажиров не видит
+            if(tile == null) tile = findAnywhere(unit, rider, true);
+            if(tile == null) tile = findAnywhere(unit, rider, false);
             if(tile == null || !drop(unit, pay, rider, tile)) return;
         }
+    }
+
+    /** Ближайшая годная клетка на всей карте. Обходит все тайлы, но нужна лишь тогда, когда рядом ни одной. */
+    private @Nullable Tile findAnywhere(Unit unit, Unit rider, boolean withRoad){
+        Tile best = null;
+        float bestDistance = Float.MAX_VALUE;
+        for(Tile tile : world.tiles){
+            float distance = unit.dst2(tile);
+            if(distance >= bestDistance || !standable(rider, tile, withRoad)) continue;
+            bestDistance = distance;
+            best = tile;
+        }
+        return best;
     }
 
     private static boolean drop(Unit unit, Payloadc pay, Unit rider, Tile tile){

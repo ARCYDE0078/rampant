@@ -5,6 +5,7 @@ import arc.math.*;
 import arc.struct.*;
 import mindustry.ai.types.*;
 import mindustry.content.*;
+import mindustry.core.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.type.*;
@@ -43,6 +44,7 @@ public class TransportTests{
             island();
             noRoadAtAll();
             finalWave();
+            finalWaveOverWalls();
             switchedOff();
         }finally{
             brain.routes.setExecutor(null);
@@ -343,14 +345,15 @@ public class TransportTests{
         rig.ok("до финальной волны мега возит", until(mega, 1, 900) >= 0);
         squads.ticks(120);
 
+        //в стенде победа выключена - здесь включаем настоящую проверку игры
+        state.rules.canGameOver = true;
         state.rules.winWave = 5;
         state.wave = 5;
         squads.tick();
         rig.ok("с финальной волной мега сразу ставит всех на землю", aboard(mega) == 0 && onMap(spider),
             aboard(mega), where(spider));
         squads.ticks(5);
-        rig.ok("и сектор не захвачен, пока паук жив", state.rules.winWave == 5 && state.rules.waves && state.enemies == 1,
-            state.rules.winWave, state.rules.waves, state.enemies);
+        rig.ok("и сектор не захвачен, пока паук жив", !state.gameOver && state.enemies == 1, state.gameOver, state.enemies);
 
         open(300, 60);
         state.rules.winWave = 5;
@@ -372,6 +375,30 @@ public class TransportTests{
         rig.ok("квад сам считается врагом и возит и на финальной", until(quad, 1, 900) >= 0, aboard(quad));
         squads.ticks(5);
         rig.ok("в счётчике и он, и пассажир", state.enemies == 2, state.enemies);
+    }
+
+    /** Рядом сесть некуда, а на паузе игра проверяет победу, не видя пассажиров: груза на борту остаться не должно. */
+    private void finalWaveOverWalls(){
+        open(300, 60);
+        Unit mega = squads.spawn(UnitTypes.mega, 280, 30);
+        Unit spider = squads.spawn(UnitTypes.atrax, 277, 32);
+        rig.ok("мега взяла паука перед стеной", until(mega, 1, 900) >= 0);
+        for(int x = 90; x <= 210; x++){
+            for(int y = 0; y < 60; y++) world.tile(x, y).setBlock(Blocks.stoneWall);
+        }
+        mega.set(150 * 8f, 30 * 8f);
+        mega.vel.setZero();
+        state.rules.canGameOver = true;
+        state.rules.winWave = 5;
+        state.wave = 5;
+        squads.tick();
+        rig.ok("над сплошной стеной груз всё равно сброшен - на ближайшую проходимую клетку",
+            aboard(mega) == 0 && onMap(spider) && !spider.tileOn().solid(), aboard(mega), where(spider));
+        state.set(GameState.State.paused);
+        rig.step(3);
+        boolean won = state.gameOver;
+        state.set(GameState.State.playing);
+        rig.ok("пауза не отдаёт победу, пока паук жив", !won, state.enemies);
     }
 
     private void switchedOff(){

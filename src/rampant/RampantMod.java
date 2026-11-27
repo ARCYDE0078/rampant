@@ -34,6 +34,11 @@ public class RampantMod extends Mod{
             hud.build();
             Events.run(Trigger.draw, overlay::draw);
             Events.run(Trigger.update, this::pollKeys);
+            //на паузе игра пересчитывает врагов каждый кадр, а beforeGameUpdate молчит - поправляем то,
+            //что на экране. Следующий кадр пересчитает заново, так что дважды груз не прибавится
+            Events.run(Trigger.preDraw, () -> {
+                if(state.isGame() && state.isPaused()) brain.countCargo();
+            });
         });
     }
 

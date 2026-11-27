@@ -27,7 +27,8 @@ public class Overlay{
     private static final Color airRouteColor = Color.valueOf("6ecdec");
     private static final Color gatherColor = Color.valueOf("fff48a"), assaultColor = Color.valueOf("ff4a4a"),
         escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
-        retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8");
+        retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
+        carryColor = Color.valueOf("a98bff");
 
     private final Brain brain;
 
@@ -128,6 +129,7 @@ public class Overlay{
             }
         }
         drawSquads();
+        drawCarriers();
         Draw.reset();
         Draw.z(previousZ);
     }
@@ -187,6 +189,32 @@ public class Overlay{
             }else{
                 Draw.color(callColor);
                 Lines.circle(spot.x(), spot.y(), 18f);
+            }
+        }
+    }
+
+    /**
+     * Перевозки: пунктир с кружком - за кем летит носитель, ромб на нём - есть груз, тонкая линия -
+     * куда везёт. Перевозчики на время рейса не в отрядах, поэтому идём по всем юнитам.
+     */
+    private static void drawCarriers(){
+        for(Unit unit : Groups.unit){
+            if(!(unit.controller() instanceof Carrier carrier) || !Brain.isAiTeam(unit.team)) continue;
+            TransportSteering transport = carrier.transport();
+            Draw.color(carryColor, 0.9f);
+            Lines.stroke(1.5f);
+            Unit pick = transport.pick();
+            if(pick != null){
+                Lines.dashLine(unit.x, unit.y, pick.x, pick.y, Math.max(1, (int)(unit.dst(pick) / 8f)));
+                Lines.circle(pick.x, pick.y, pick.hitSize / 2f + 3f);
+            }
+            if(TransportSteering.passengers(unit) == 0) continue;
+            Lines.square(unit.x, unit.y, unit.hitSize / 2f + 4f, 45f);
+            Building goal = transport.goal();
+            if(goal != null){
+                Draw.color(carryColor, 0.45f);
+                Lines.stroke(1f);
+                Lines.line(unit.x, unit.y, goal.x, goal.y);
             }
         }
     }
