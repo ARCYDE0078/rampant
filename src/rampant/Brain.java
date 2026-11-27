@@ -39,6 +39,7 @@ public class Brain{
     public final Perf perf = new Perf();
     public final Routes routes = new Routes(perf);
     public final Squads squads = new Squads(this);
+    public final Volleys volleys = new Volleys();
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
     public final Seq<Intel> intels = new Seq<>();
 
@@ -76,6 +77,7 @@ public class Brain{
         intels.clear();
         routes.reset();
         squads.reset();
+        volleys.reset();
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
@@ -118,7 +120,10 @@ public class Brain{
         boolean enabled = enabled();
         if(wasEnabled && !enabled) release();
         wasEnabled = enabled;
-        if(!active() || state.isPaused() || state.gameOver) return;
+        if(!active() || state.isPaused()) return;
+        //и после конца игры: юниты ещё живут и подают заявки на залп
+        volleys.update(Time.delta);
+        if(state.gameOver) return;
 
         experience.tick(Time.delta);
         director.tick(Time.delta, teams);

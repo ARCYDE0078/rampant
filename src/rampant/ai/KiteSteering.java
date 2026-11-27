@@ -6,6 +6,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.core.*;
+import mindustry.entities.bullet.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.type.*;
@@ -23,6 +24,8 @@ import static mindustry.Vars.*;
  */
 final class KiteSteering{
     private static final float decideTicks = 30f;
+    /** Насколько дальше поводка саппорт ещё держится уже выбранной позиции. */
+    private static final float leashSlack = 1.25f;
     /** Ближе этого к выбранной точке считаем, что пришли; ближе slowRadius подходим медленнее. */
     private static final float arriveRadius = 6f, slowRadius = 24f;
     /** Если прямо по радиусу не встать (стена, вода, другая турель), пробуем точки сбоку. */
@@ -49,6 +52,15 @@ final class KiteSteering{
 
     /** Дальность по земле с поправкой на то, где на корпусе висит оружие; 0 - стрелять по земле нечем. */
     static float reach(Unit unit){
+        return reach(unit, false);
+    }
+
+    /** То же, но с осколками: докуда юнит может навредить постройке. */
+    static float kiteReach(Unit unit){
+        return reach(unit, true);
+    }
+
+    private static float reach(Unit unit, boolean frags){
         boolean facing = turnsToTarget(unit);
         float best = 0f;
         var weapons = unit.type.weapons;
@@ -58,7 +70,24 @@ final class KiteSteering{
             //от точки крепления до цели может быть дальше, чем от середины юнита. Повёрнутому носом к
             //цели мешает только оружие позади середины, а корпусу, живущему своей жизнью, - любой вынос
             float offset = facing ? Math.max(0f, -weapon.y) : Mathf.len(weapon.x, weapon.y);
-            best = Math.max(best, weapon.range() - offset);
+            best = Math.max(best, weapon.range() - offset + (frags ? burst(weapon) : 0f));
+        }
+        return best;
+    }
+
+    /** На сколько осколки этого орудия достают дальше него самого. */
+    static float burst(Weapon weapon){
+        BulletType bullet = weapon.bullet;
+        if(bullet.fragBullet == null) return 0f;
+        return KiteRules.burst(bullet.fragBullets, bullet.fragRandomSpread, bullet.fragBullet.range);
+    }
+
+    /** Самая большая дальность орудия по земле, как она записана в характеристиках. */
+    private static float gunRange(Unit unit){
+        float best = 0f;
+        var weapons = unit.type.weapons;
+        for(int i = 0; i < weapons.size; i++){
+            if(hitsGround(weapons.get(i))) best = Math.max(best, weapons.get(i).range());
         }
         return best;
     }
@@ -97,15 +126,18 @@ final class KiteSteering{
         walking = approaching = false;
     }
 
-    /** @return true - ход сделан (подходим, отходим или стоим и стреляем); false - обстреливать некого */
-    boolean step(AIController ai, Unit unit){
+    /**
+     * @param ward опекаемый саппорта, от которого нельзя отрываться, или null
+     * @return true - ход сделан (подходим, отходим или стоим и стреляем); false - обстреливать некого
+     */
+    boolean step(AIController ai, Unit unit, @Nullable Unit ward){
         walking = false;
         Building turret = aim(unit);
         decideTimer -= Time.delta;
         //цель только что разрушена - следующую выбираем сразу
         if(decideTimer <= 0f || (pos >= 0 && turret == null)){
             decideTimer = decideTicks;
-            decide(unit);
+            decide(unit, ward);
             turret = aim(unit);
         }
         if(turret == null){
@@ -126,7 +158,7 @@ final class KiteSteering{
 
         if(turnsToTarget(unit)){
             //на подходе издалека смотрим по ходу, а с расстояния выстрела уже на цель
-            float outer = KiteRules.outer(reach(unit), turret.block.size * tilesize);
+            float outer = KiteRules.outer(kiteReach(unit), turret.block.size * tilesize);
             if(!walking || unit.within(turret, outer)) unit.lookAt(turret);
             else if(unit.moving()) unit.lookAt(unit.vel().angle());
         }else if(!walking && fixedGun(unit)){
@@ -165,16 +197,16 @@ final class KiteSteering{
     }
 
     /** Выбирает турель и место для стрельбы: сначала уже выбранную, потом ближайшую стреляющую. */
-    private void decide(Unit unit){
-        float reach = reach(unit);
+    private void decide(Unit unit, @Nullable Unit ward){
         Intel intel = brain.intel(unit.team);
-        if(reach < KiteRules.minReach || intel == null){
+        if(!KiteRules.longRange(gunRange(unit)) || intel == null){
             drop();
             return;
         }
-        //ядро уже на мушке - оно важнее любых турелей
+        float direct = reach(unit), reach = kiteReach(unit);
+        //ядро уже на мушке - оно важнее любых турелей. Одни осколки не в счёт: ими его не взять
         Building core = unit.closestEnemyCore();
-        if(core != null && unit.within(core, reach + core.block.size * tilesize / 2f)){
+        if(core != null && unit.within(core, direct + core.block.size * tilesize / 2f)){
             drop();
             return;
         }
@@ -199,7 +231,12 @@ final class KiteSteering{
             float size = build.block.size * tilesize;
             if(!KiteRules.canSnipe(reach, info.range, unit.hitSize, size)
                 || distance > KiteRules.outer(reach, size) + KiteRules.approach) continue;
-            if(!plant(unit, intel, recon, info, reach, size, current && approaching)) continue;
+            if(!plant(unit, intel, recon, info, reach, direct, size, current && approaching)) continue;
+            //саппорт ради обстрела далеко от опекаемого не уходит; уже выбранную позицию бросает
+            //не сразу, а то метался бы на краю поводка
+            if(ward != null && !spot.within(ward.x, ward.y, current ? KiteRules.leash * leashSlack : KiteRules.leash)){
+                continue;
+            }
 
             best = score;
             chosen = build;
@@ -228,14 +265,15 @@ final class KiteSteering{
      *
      * @param settling уже идёт на позицию: пусть дойдёт до середины полосы, а не встанет на краю
      */
-    private static boolean plant(Unit unit, Intel intel, boolean recon, TurretInfo info, float reach, float size,
-                                 boolean settling){
+    private static boolean plant(Unit unit, Intel intel, boolean recon, TurretInfo info, float reach, float direct,
+                                 float size, boolean settling){
         if(covered(unit, intel, recon, unit.x, unit.y, info)) return false;
 
         float distance = unit.dst(info.x, info.y);
         float inner = KiteRules.inner(info.range, unit.hitSize), outer = KiteRules.outer(reach, size);
-        float stand = KiteRules.stand(reach, info.range, unit.hitSize, size);
-        boolean inBand = distance >= inner && distance <= outer;
+        float stand = KiteRules.stand(reach, direct, info.range, unit.hitSize, size);
+        //дальше самих снарядов (осколками) не стоят, пока можно подойти ближе
+        boolean inBand = distance >= inner && distance <= Math.min(outer, Math.max(KiteRules.outer(direct, size), stand));
         if(inBand && (!settling || Math.abs(distance - stand) <= arriveRadius)){
             spot.set(unit.x, unit.y);
             return true;

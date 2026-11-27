@@ -5,6 +5,7 @@ import arc.util.*;
 import mindustry.ai.types.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
+import mindustry.type.*;
 import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
@@ -25,6 +26,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final FlightSteering flight;
     private final Member member = new Member(this);
     private final Ride ride = new Ride();
+    private final Volleys.Seat seat = new Volleys.Seat();
     /** Стоял ли на последнем ходу, дожидаясь транспорта. */
     private boolean awaiting;
     private final StuckWatch watch = new StuckWatch();
@@ -37,6 +39,9 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private boolean flightRouting;
     /** Идёт ли юнит сейчас по нашей воле - только это проверяет антизастревание. */
     private boolean going;
+
+    /** Какую долю конуса стрельбы считать наведением: с запасом, чтобы разрешённый выстрелил тут же. */
+    private static final float aimShare = 0.8f;
 
     public RampantGroundAI(Brain brain){
         this.brain = brain;
@@ -83,9 +88,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 faceTarget();
                 return;
             }
+            //опекающий уже примерялся к турелям - рядом с опекаемым
+            boolean leashed = false;
             if(brain.uses(Tactic.support)){
                 Unit anchor = member.anchor();
                 if(anchor != null){
+                    //дальнобойный саппорт бьёт турели, пока для этого не надо отрываться от опекаемого
+                    leashed = true;
+                    if(!raiding && snipe(anchor)) return;
                     if(brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)){
                         if(flight.escorts(unit, anchor)){
                             steering.clear();
@@ -110,14 +120,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 }
             }
             if(raiding && raid(previous)) return;
-            if(!raiding && brain.uses(Tactic.kiting) && !brain.squads.charging(this, unit) && kite.step(this, unit)){
-                kiting = true;
-                going = kite.walking;
-                Building turret = kite.aim(unit);
-                if(turret != null) aimAt(turret);
-                flight.settle(this, unit, !kite.walking);
-                return;
-            }
+            if(!raiding && !leashed && snipe(null)) return;
             if(!raiding && brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
                 && !brain.squads.charging(this, unit) && flight.step(this, unit)){
                 steering.clear();
@@ -132,6 +135,83 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             return;
         }
         super.updateMovement();
+    }
+
+    /**
+     * Расстрел турели с безопасного расстояния.
+     *
+     * @param ward опекаемый, от которого нельзя отрываться, или null
+     * @return false - обстреливать некого
+     */
+    private boolean snipe(@Nullable Unit ward){
+        if(!brain.uses(Tactic.kiting) || brain.squads.charging(this, unit) || !kite.step(this, unit, ward)) return false;
+        kiting = true;
+        going = kite.walking;
+        Building turret = kite.aim(unit);
+        if(turret != null) aimAt(turret);
+        flight.settle(this, unit, !kite.walking);
+        return true;
+    }
+
+    @Override
+    public void updateWeapons(){
+        super.updateWeapons();
+        //игра наводит оружие раньше, чем делает ход: kiting и турель здесь - с прошлого тика
+        if(kiting) shootBursts();
+        volley();
+    }
+
+    /** Дальше самих снарядов, где достают одни осколки, игра стрелять не станет - открываем огонь сами. */
+    private void shootBursts(){
+        Building turret = kite.aim(unit);
+        if(turret == null || !shouldFire() || !shouldShoot()) return;
+        float rotation = unit.rotation - 90f;
+        for(WeaponMount mount : unit.mounts){
+            Weapon weapon = mount.weapon;
+            //уже стреляющее (хоть по юниту поближе) не трогаем
+            if(mount.shoot || !KiteSteering.hitsGround(weapon)) continue;
+            float burst = KiteSteering.burst(weapon);
+            if(burst <= 0f) continue;
+            float x = unit.x + Angles.trnsx(rotation, weapon.x, weapon.y),
+                y = unit.y + Angles.trnsy(rotation, weapon.x, weapon.y);
+            if(!turret.within(x, y, weapon.range() + burst + turret.block.size * tilesize / 2f)) continue;
+            mount.target = turret;
+            mount.shoot = mount.rotate = true;
+            mount.aimX = unit.aimX = turret.x;
+            mount.aimY = unit.aimY = turret.y;
+            unit.isShooting = true;
+        }
+    }
+
+    /** Залповое орудие не стреляет, пока не готовы стоящие рядом. */
+    private void volley(){
+        //обезоруженный и так не выстрелит - ждать его незачем
+        if(!brain.uses(Tactic.volley) || !unit.canShoot()) return;
+        boolean wants = false, ready = true;
+        float patience = 0f;
+        for(WeaponMount mount : unit.mounts){
+            Weapon weapon = mount.weapon;
+            if(!mount.shoot || !charged(weapon)) continue;
+            wants = true;
+            //наведение считается так же, как это делает само оружие перед выстрелом
+            ready &= mount.reload <= 0.0001f && Angles.within(
+                weapon.rotate ? mount.rotation : unit.rotation + weapon.baseRotation,
+                weapon.rotate ? mount.targetRotation : unit.angleTo(mount.aimX, mount.aimY),
+                weapon.shootCone * aimShare);
+            patience = Math.max(patience,
+                VolleyRules.patience(weapon.reload / Math.max(unit.reloadMultiplier, 0.1f)));
+        }
+        if(!wants || brain.volleys.ask(seat, unit, ready, patience)) return;
+
+        unit.isShooting = false;
+        for(WeaponMount mount : unit.mounts){
+            if(charged(mount.weapon)) mount.shoot = false;
+            unit.isShooting |= mount.shoot;
+        }
+    }
+
+    private static boolean charged(Weapon weapon){
+        return VolleyRules.charged(weapon.shoot.firstShotDelay, weapon.reload);
     }
 
     /** Цель налёта уже на мушке - стоим и громим её. @return false - до целей ещё идти */

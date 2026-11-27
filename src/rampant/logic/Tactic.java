@@ -14,6 +14,8 @@ public enum Tactic{
     memory(700, true),
     retreat(800, true),
     kiting(900, true),
+    /** Стрелки с долгим зарядом, стоя рядом, придерживают огонь и бьют все разом. */
+    volley(950, true),
     novaFlight(1000, true),
     transport(1200, true),
     pincers(1400, true),

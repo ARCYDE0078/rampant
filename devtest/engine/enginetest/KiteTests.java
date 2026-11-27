@@ -8,6 +8,7 @@ import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.defense.turrets.*;
 import rampant.*;
 import rampant.ai.*;
 import rampant.logic.*;
@@ -39,6 +40,11 @@ public class KiteTests{
             snipes(UnitTypes.corvus, "ворон", 110);
             snipes(UnitTypes.conquer, "танк «Покоритель»", 100);
             ship();
+            seaSnipes(UnitTypes.minke, "минке");
+            seaSnipes(UnitTypes.cyerce, "цирс");
+            burstSnipes();
+            wardNear();
+            wardFar();
             backsAway();
             shipBacksAway();
             otherTurret();
@@ -103,10 +109,14 @@ public class KiteTests{
     }
 
     private Watch watch(Unit unit, Building turret, int ticks){
+        return watch(unit, turret, ticks, Items.copper);
+    }
+
+    private Watch watch(Unit unit, Building turret, int ticks, Item ammo){
         Watch w = new Watch();
         float start = turret.health;
         for(int t = 0; t < ticks; t++){
-            if(t % 60 == 0 && turret.isValid()) Rig.fill(turret, Items.copper);
+            if(t % 60 == 0 && turret.isValid()) Rig.fill(turret, ammo);
             squads.tick();
             float distance = unit.dst(turret);
             w.closest = Math.min(w.closest, distance);
@@ -166,6 +176,106 @@ public class KiteTests{
         Watch w = watch(unit, duo, 1800);
         rig.ok("корабль: расстреливает двойку, не заходя под её огонь", w.firstKiting >= 0 && w.damage > 0f
             && w.closest >= edge(UnitTypes.bryde), w, where(unit));
+    }
+
+    private void seaSnipes(UnitType type, String name){
+        Building duo = openMap(sea());
+        squads.unlock(Tactic.kiting);
+        Unit unit = squads.spawn(type, 96, 35);
+        unit.rotation = 180f;
+        Watch w = watch(unit, duo, 1800);
+        rig.ok(name + ": расстреливает двойку, не заходя под её огонь", w.firstKiting >= 0 && w.damage > 0f
+            && w.closest >= edge(type) && kiting(unit), w, where(unit));
+        //самих снарядов тут хватает: дальше них (там достали бы одни осколки) без нужды не отходит
+        rig.ok(name + ": стоит там, где достаёт самими снарядами",
+            w.distance <= type.weapons.max(KiteTests::groundRange).range() + 4f, w);
+    }
+
+    private static float groundRange(Weapon weapon){
+        return weapon.bullet.collidesGround && !weapon.noAttack ? weapon.range() : 0f;
+    }
+
+    /** «Град» достаёт на 235, самые дальние снаряды цирса - на 225: остаются только осколки. */
+    private void burstSnipes(){
+        openMap(sea());
+        Building hail = durable(rig.turret(Blocks.hail, 60, 35, Items.graphite), 1e6f);
+        squads.unlock(Tactic.kiting);
+        Unit unit = squads.spawn(UnitTypes.cyerce, 96, 35);
+        unit.rotation = 180f;
+        Watch w = watch(unit, hail, 2400, Items.graphite);
+        float range = ((Turret.TurretBuild)hail).range();
+        float own = UnitTypes.cyerce.weapons.max(KiteTests::groundRange).range() + hail.block.size * tilesize / 2f;
+        rig.ok("цирс бьёт «Град» осколками из-за пределов его огня", w.firstKiting >= 0 && kiting(unit)
+            && w.closest >= range + unit.hitSize / 2f && w.distance > own + 8f && w.damage > 0f,
+            w, "своими снарядами до", (int)own, where(unit));
+        //урон идёт всё время, а не одной случайной очередью на подходе
+        Watch more = watch(unit, hail, 900, Items.graphite);
+        rig.ok("и урон не прекращается, пока он там стоит", more.damage > 200f && more.closest > own + 8f, more);
+    }
+
+    /** Держит корабль на месте: так видно, отрывается ли от него саппорт. */
+    private Watch watchWard(Unit unit, Unit ward, float x, float y, Building turret, int ticks, int[] counts){
+        Watch w = new Watch();
+        for(int t = 0; t < ticks; t++){
+            if(t % 60 == 0) Rig.fill(turret, Items.copper);
+            ward.set(x, y);
+            ward.vel.setZero();
+            squads.tick();
+            ward.set(x, y);
+            if(kiting(unit)) counts[0]++;
+            if(unit.controller() instanceof RampantGroundAI g && g.following()) counts[1]++;
+            w.closest = Math.min(w.closest, unit.dst(turret));
+        }
+        w.distance = unit.dst(turret);
+        return w;
+    }
+
+    private void wardNear(){
+        Building duo = openMap(sea());
+        squads.unlock(Tactic.kiting);
+        Unit ward = squads.spawn(UnitTypes.sei, 96, 35);
+        float x = ward.x, y = ward.y;
+        Unit unit = squads.spawn(UnitTypes.bryde, 104, 35);
+        unit.rotation = 180f;
+        watchWard(unit, ward, x, y, duo, 600, new int[2]);
+        int[] counts = new int[2];
+        Watch w = watchWard(unit, ward, x, y, duo, 400, counts);
+        rig.ok("брайд при опекаемом расстреливает турель рядом с ним", SquadTests.anchorOf(unit) == ward
+            && counts[0] == 400 && w.closest >= edge(UnitTypes.bryde), counts[0], counts[1], w, where(unit));
+
+        //опекаемый ушёл за поводок, но недалеко: начатое саппорт не бросает
+        x = unit.x + KiteRules.leash + 25f;
+        counts = new int[2];
+        watchWard(unit, ward, x, y, duo, 200, counts);
+        rig.ok("чуть дальше поводка позицию ещё держит", counts[0] == 200 && SquadTests.anchorOf(unit) == ward,
+            counts[0], counts[1], (int)unit.dst(ward));
+
+        x = unit.x + KiteRules.leash * 1.25f + 60f;
+        float apart = x - unit.x;
+        //решение принимается дважды в секунду
+        watchWard(unit, ward, x, y, duo, 60, new int[2]);
+        counts = new int[2];
+        watchWard(unit, ward, x, y, duo, 240, counts);
+        rig.ok("а за ушедшим далеко идёт следом", counts[0] == 0 && counts[1] > 0 && unit.dst(ward) < apart - 40f,
+            counts[0], counts[1], (int)apart, (int)unit.dst(ward));
+    }
+
+    private void wardFar(){
+        Building duo = openMap(sea());
+        squads.unlock(Tactic.kiting);
+        Unit ward = squads.spawn(UnitTypes.sei, 138, 35);
+        float x = ward.x, y = ward.y;
+        //отсюда брайд без опекаемого бьёт эту двойку (проверка «корабль»)
+        Unit unit = squads.spawn(UnitTypes.bryde, 100, 35);
+        unit.rotation = 0f;
+        watchWard(unit, ward, x, y, duo, 90, new int[2]);
+        boolean assigned = SquadTests.anchorOf(unit) == ward;
+        float before = unit.dst(ward);
+        int[] counts = new int[2];
+        watchWard(unit, ward, x, y, duo, 400, counts);
+        rig.ok("ради турели вдали от опекаемого брайд от него не уходит", assigned && counts[0] == 0
+            && counts[1] > 0 && unit.dst(ward) < before - 40f,
+            assigned, counts[0], counts[1], (int)before, (int)unit.dst(ward));
     }
 
     private void backsAway(){
