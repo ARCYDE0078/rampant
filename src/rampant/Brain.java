@@ -10,6 +10,7 @@ import rampant.ai.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.squad.*;
 import rampant.util.*;
 
 import java.util.*;
@@ -34,6 +35,7 @@ public class Brain{
     public final Experience experience = new Experience();
     public final Perf perf = new Perf();
     public final Routes routes = new Routes(perf);
+    public final Squads squads = new Squads(this);
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
     public final Seq<Intel> intels = new Seq<>();
 
@@ -42,6 +44,13 @@ public class Brain{
     private final boolean[] unlocked = new boolean[tactics.length];
     private float timer, takeoverTimer;
     private int phase, cycle;
+
+    public Brain(){
+        //вокруг своих проломов враг боится огня меньше, и общая дорога сворачивает туда
+        routes.setPenaltyHook((team, penalty, width, height) -> {
+            if(uses(Tactic.callBreach)) squads.hotspots.relieve(team.id, penalty, width, height);
+        });
+    }
 
     public boolean enabled(){
         return Core.settings.getBool(setEnabled, true);
@@ -62,6 +71,7 @@ public class Brain{
         experience.reset();
         perf.reset();
         routes.reset();
+        squads.reset();
         Arrays.fill(unlocked, false);
         timer = takeoverTimer = 0f;
         phase = 0;
@@ -99,6 +109,8 @@ public class Brain{
             takeoverTimer = takeoverTicks;
             Takeover.sweep(this);
         }
+        //раньше маршрутов: от проломов зависят штрафы на дорогах
+        squads.update(Time.delta);
         routes.update(Time.delta, intels);
 
         timer += Time.delta;
@@ -166,8 +178,13 @@ public class Brain{
 
     public void onUnitDestroyed(Unit unit){
         if(!active()) return;
+        squads.unitLost(unit);
         Intel intel = intel(unit.team);
         if(intel != null) intel.unitLost(unit);
+    }
+
+    public void onBlockDestroyed(Building build){
+        if(active() && build != null) squads.buildingLost(build);
     }
 
     public void onWave(){

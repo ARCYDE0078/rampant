@@ -21,6 +21,7 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "xp")) suite("опыт ИИ", () -> new ExperienceTests(rig).run(), rig);
                 if(runs(only, "perf")) suite("скорость", () -> new PerfTests(rig).run(), rig);
                 if(runs(only, "routes")) suite("маршруты", () -> new RoutingTests(rig).run(), rig);
+                if(runs(only, "squads")) suite("отряды", () -> new SquadTests(rig).run(), rig);
             }finally{
                 Log.info("[RAMPANTTEST] ИТОГ: @ прошло, @ упало", rig.passed, rig.failed);
                 Core.app.exit();

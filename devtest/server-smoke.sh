@@ -56,16 +56,19 @@ await "SMOKE intels=" || true
 # кто сейчас под нашим ИИ и кто из них идёт по нашему маршруту (или уже долетел и атакует)
 send "js var B=Vars.mods.getMod('rampant').main.brain; var all=0, ours=0, led=0, kinds={}; Groups.unit.each(u => { if(u.team==Vars.state.rules.waveTeam){ all++; var c=u.controller(); var n=''+c.getClass().getSimpleName(); if(n.indexOf('Rampant')==0){ ours++; if(c.routing() || (n=='RampantFlyingAI' && c.engaged())) led++ }; var k=u.type.name+'/'+n; kinds[k]=(kinds[k]||0)+1 } }); 'ROUTES slots='+B.routes.slots().size+' enemies='+all+' ours='+ours+' led='+led+' solves='+B.perf.solve.count+' solveMs='+B.perf.solve.worst+' snapshotMs='+B.perf.snapshot.worst+' kinds='+JSON.stringify(kinds)"
 await "ROUTES slots=" || true
+send "js var B=Vars.mods.getMod('rampant').main.brain; var states={}, members=0, escorts=0; B.squads.list().each(q => { var k=''+q.state(); states[k]=(states[k]||0)+1; members+=q.size(); escorts+=q.escorting() }); 'SQUADS count='+B.squads.list().size+' members='+members+' escorts='+escorts+' spots='+B.squads.hotspots.all().size()+' passes='+B.perf.squads.count+' avgMs='+B.perf.squads.average+' worstMs='+B.perf.squads.worst+' states='+JSON.stringify(states)"
+await "SQUADS count=" || true
 send "exit"
 exec 3>&-
 wait $PID 2>/dev/null || true
 
 sed 's/\x1b\[[0-9;]*m//g' raw.out > server.out
-grep -E "SMOKE|ROUTES|RAMPANT|Exception|^\[[0-9: -]*\] \[E\]|\[E\] |\tat " server.out | head -60 || true
+grep -E "SMOKE|ROUTES|SQUADS|RAMPANT|Exception|^\[[0-9: -]*\] \[E\]|\[E\] |\tat " server.out | head -60 || true
 
 fail=0
 if grep -qE "Exception|\[E\] " server.out; then echo "ПРОВАЛ: в логе есть ошибки"; fail=1; fi
 if ! grep -qE "SMOKE intels=1 team=crux turrets=2 " server.out; then echo "ПРОВАЛ: разведка не увидела турели"; fail=1; fi
 if ! grep -qE "ROUTES slots=[1-9][0-9]* enemies=[1-9][0-9]* ours=[1-9][0-9]* led=[1-9]" server.out; then echo "ПРОВАЛ: враг не пошёл по маршрутам"; fail=1; fi
+if ! grep -qE "SQUADS count=[1-9][0-9]* members=[1-9]" server.out; then echo "ПРОВАЛ: враг не собрался в отряды"; fail=1; fi
 [ $fail = 0 ] && echo "ДЫМОВАЯ ПРОВЕРКА ПРОЙДЕНА (лог: $RIG/server.out)"
 exit $fail

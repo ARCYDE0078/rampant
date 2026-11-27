@@ -5,44 +5,78 @@ import arc.util.*;
 import mindustry.*;
 import mindustry.ai.*;
 import mindustry.async.*;
+import mindustry.core.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.world.*;
 import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.squad.*;
 
 import static mindustry.Vars.*;
 
 /**
  * Шаг наземного юнита по нашему маршруту вместо игрового пути к ядру. Повторяет
- * AIController.pathfind, только клетку берёт из своего поля.
+ * AIController.pathfind, только клетку берёт из своего поля. Здесь же юнит останавливается
+ * дожидаться отряда перед огнём и бежит напрямик в свой пролом.
  */
 final class GroundSteering{
+    /** Насколько пролом может быть «позади» по стоимости дороги, чтобы к нему всё ещё свернуть. */
+    private static final int rushDetour = 120;
     private static final Vec2 move = new Vec2();
 
     private final Brain brain;
     Routes.Slot slot;
-    /** Сделан ли последний шаг по нашему маршруту. */
-    boolean routing;
+    /** Что было на последнем ходу: шли по нашему маршруту, ждали своих, бежали в пролом. */
+    boolean routing, holding, rushing;
+    /** Последнее поле, по которому уже ходили: выручает, пока для нового ещё идёт расчёт. */
+    private @Nullable Routes.Slot ready;
 
     GroundSteering(Brain brain){
         this.brain = brain;
     }
 
+    void clear(){
+        slot = null;
+        routing = holding = rushing = false;
+    }
+
+    /**
+     * Поле для этого юнита. Отряд сменил живучесть - нужно другое поле, а оно будет только после
+     * расчёта; до тех пор идём по прежнему, а не сворачиваем на игровую дорогу под турели.
+     */
+    @Nullable RouteField field(Unit unit, int toughness){
+        int costType = unit.type.flowfieldPathType;
+        slot = brain.routes.ground(unit.team, costType, toughness);
+        RouteField field = slot.field();
+        if(field != null){
+            ready = slot;
+        }else if(ready != null && ready.team == unit.team && ready.costType == costType){
+            field = ready.field();
+        }
+        return field != null && field.width == world.width() && field.height == world.height() ? field : null;
+    }
+
+    /** По какой живучести выбирать дорогу: отряд решает сообща. */
+    int toughness(AIController ai, Unit unit){
+        return ai instanceof SquadMember member ? brain.squads.toughnessFor(member, unit)
+            : ThreatCost.toughness(unit.type.health);
+    }
+
     /** @return true - шаг сделан по маршруту (или решено стоять); false - пусть ведёт игра */
     boolean step(AIController ai, Unit unit, int pathTarget, boolean stopAtTargetTile, boolean avoidance){
-        slot = null;
-        routing = false;
+        clear();
         if(pathTarget != Pathfinder.fieldCore || !brain.uses(Tactic.groundAvoid)) return false;
 
         int costType = unit.type.flowfieldPathType;
         if(costType == Pathfinder.costNone) return false;
-        slot = brain.routes.ground(unit.team, costType, ThreatCost.toughness(unit.type.health));
+        SquadMember member = ai instanceof SquadMember squadMember ? squadMember : null;
+        int toughness = toughness(ai, unit);
 
-        RouteField field = slot.field();
+        RouteField field = field(unit, toughness);
         Tile tile = unit.tileOn();
-        if(field == null || tile == null || field.width != world.width() || field.height != world.height()) return false;
+        if(field == null || tile == null) return false;
 
         //обход толпы делаем сами по той же карте занятости: уходить при заторе на игровой путь нельзя,
         //иначе юниты метались бы между двумя маршрутами
@@ -57,6 +91,17 @@ final class GroundSteering{
         if(next < 0) return false;
         routing = true;
 
+        if(member != null){
+            if(waitForSquad(member, unit, field, tile, toughness)){
+                holding = true;
+                return true;
+            }
+            if(rush(ai, member, unit, field, tile)){
+                rushing = true;
+                return true;
+            }
+        }
+
         Tile target = world.tiles.geti(next);
         if(target == tile && stopAtTargetTile) return true;
         //как и игра: наземный юнит сам не шагает в опасную клетку
@@ -64,6 +109,38 @@ final class GroundSteering{
         if(!unit.canPass(target.x, target.y)) return true;
 
         unit.movePref(move.trns(unit.angleTo(target.worldx(), target.worldy()), ai.prefSpeed()));
+        return true;
+    }
+
+    private boolean waitForSquad(SquadMember member, Unit unit, RouteField field, Tile tile, int toughness){
+        if(!brain.uses(Tactic.rally)) return false;
+        boolean safeHere = !brain.squads.dangerousAt(unit.team, false, toughness, unit.x, unit.y);
+
+        boolean front = false;
+        int width = field.width;
+        int node = tile.x + tile.y * width;
+        for(int i = 0; i < SquadRules.groundLookAhead && !front; i++){
+            int next = field.next(node % width, node / width);
+            if(next < 0 || next == node) break;
+            node = next;
+            front = brain.squads.firingAt(unit.team, false, toughness,
+                (node % width) * tilesize, (node / width) * tilesize);
+        }
+        return brain.squads.hold(member, unit, safeHere, front);
+    }
+
+    private boolean rush(AIController ai, SquadMember member, Unit unit, RouteField field, Tile tile){
+        Hotspots.Spot spot = brain.squads.rushTarget(member, unit);
+        if(spot == null) return false;
+        int x = World.toTile(spot.x()), y = World.toTile(spot.y());
+        if(x < 0 || y < 0 || x >= field.width || y >= field.height) return false;
+
+        //назад по дороге к ядру не бежим: пролом где-то сбоку на окраине того не стоит
+        int there = field.dist[x + y * field.width], here = field.dist[tile.x + tile.y * field.width];
+        if(there == FieldSolver.unreachable || here == FieldSolver.unreachable || there - here > rushDetour) return false;
+        if(!DirectPath.clear(unit, spot.x(), spot.y())) return false;
+
+        unit.movePref(move.trns(unit.angleTo(spot.x(), spot.y()), ai.prefSpeed()));
         return true;
     }
 }

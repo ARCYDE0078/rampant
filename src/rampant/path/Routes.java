@@ -36,6 +36,11 @@ public class Routes{
         Slot routeSlot();
     }
 
+    /** Поправка к штрафам за огонь по крупным клеткам перед прокладкой наземных дорог. */
+    public interface PenaltyHook{
+        void adjust(Team team, int[] penalty, int width, int height);
+    }
+
     /** Один вид маршрутов: для кого и куда. */
     public static class Slot{
         public final Team team;
@@ -98,6 +103,7 @@ public class Routes{
     private final Perf perf;
 
     private Executor executor;
+    private PenaltyHook penaltyHook;
     private volatile boolean busy;
     private volatile long solveNanos = -1L;
 
@@ -113,6 +119,10 @@ public class Routes{
     /** Для тестов: считать прямо в вызывающем потоке. null - вернуть обычный фоновый поток. */
     public void setExecutor(Executor executor){
         this.executor = executor;
+    }
+
+    public void setPenaltyHook(PenaltyHook hook){
+        penaltyHook = hook;
     }
 
     private Executor executor(){
@@ -324,6 +334,7 @@ public class Routes{
         if(slot.probe == null) slot.probe = new TargetProbe();
         int[] sources = slot.probe.positions(slot.team, tmpTargets).toArray();
         int[] penalty = penalties(intel.grid.routeGround, slot.toughness, ThreatCost.groundMax);
+        if(penaltyHook != null) penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
 
         if(slot.submitted && slot.tilesVersion == tilesVersion && Arrays.equals(slot.penalty, penalty)
             && Arrays.equals(slot.sources, sources)) return null;

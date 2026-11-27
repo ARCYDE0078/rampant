@@ -1,0 +1,49 @@
+package rampant.squad;
+
+import arc.util.*;
+import mindustry.gen.*;
+
+/** Что отряды помнят про одного юнита. Живёт в его ИИ и вместе с ним пропадает. */
+public final class Member{
+    static final float never = -1e9f;
+
+    final SquadMember owner;
+    Unit unit;
+    @Nullable Squad squad;
+    /** Когда юнит последний раз отметился, что стоит на месте сбора. */
+    float readyAt = never;
+    /** Здоровье и щит при прошлом обходе - по ним считаются потери отряда. */
+    float vitality;
+    /** Кого прикрываем (только саппорты) и когда выбирали. */
+    @Nullable Unit anchor;
+    float anchorAt = never;
+    /** Номер пролома, до которого уже добежали: дальше снова обычная дорога. */
+    int rushDone;
+
+    public Member(SquadMember owner){
+        this.owner = owner;
+    }
+
+    /** Юнит всё ещё жив, в игре и им управляем мы. Подобранный транспортом на время «пропадает». */
+    boolean present(){
+        return unit != null && unit.isAdded() && !unit.dead && unit.controller() == owner;
+    }
+
+    public @Nullable Unit unit(){
+        return unit;
+    }
+
+    public @Nullable Squad squad(){
+        return squad;
+    }
+
+    /** Опекаемый, пока он годится: жив, в игре и в той же команде. */
+    public @Nullable Unit anchor(){
+        Unit a = anchor;
+        return a != null && unit != null && a.isAdded() && !a.dead && a.team == unit.team ? a : null;
+    }
+
+    public int rushDone(){
+        return rushDone;
+    }
+}

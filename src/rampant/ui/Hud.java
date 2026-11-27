@@ -7,6 +7,7 @@ import mindustry.ui.*;
 import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
+import rampant.squad.*;
 import rampant.util.*;
 
 import static mindustry.Vars.*;
@@ -76,11 +77,31 @@ public class Hud{
                 intel.turrets.size, intel.seenCount())).append('\n');
         }
 
+        if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)) appendSquads();
+
         text.append(Core.bundle.get("rampant.hud.perf"));
         for(Perf.Timer timer : brain.perf.all){
             text.append("\n  ").append(Core.bundle.get("rampant.hud.perf." + timer.name))
                 .append(": ").append(fixed(timer.average)).append(" / ").append(fixed(timer.worst));
         }
+    }
+
+    private void appendSquads(){
+        int gathering = 0, attacking = 0, escorting = 0;
+        for(Squad squad : brain.squads.list()){
+            if(squad.state() == Squad.State.gather) gathering++;
+            else if(squad.state() == Squad.State.assault) attacking++;
+            escorting += squad.escorting();
+        }
+        text.append(Core.bundle.format("rampant.hud.squads", brain.squads.list().size, gathering, attacking, escorting)).append('\n');
+
+        int breaches = 0, calls = 0;
+        for(Hotspots.Spot spot : brain.squads.hotspots.all()){
+            if(!spot.active()) continue;
+            if(spot.kind == Hotspots.Kind.breach) breaches++;
+            else calls++;
+        }
+        text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
     }
 
     private static String fixed(float v){

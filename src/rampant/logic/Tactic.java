@@ -7,9 +7,9 @@ package rampant.logic;
 public enum Tactic{
     airAvoid(200, true),
     groundAvoid(300, true),
-    rally(400, false),
-    support(500, false),
-    callBreach(600, false),
+    rally(400, true),
+    support(500, true),
+    callBreach(600, true),
     retreat(800, false),
     kiting(900, false),
     novaFlight(1000, false),

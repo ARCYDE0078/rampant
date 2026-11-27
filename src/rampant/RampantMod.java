@@ -23,6 +23,8 @@ public class RampantMod extends Mod{
         });
         Events.on(WaveEvent.class, e -> brain.onWave());
         Events.on(UnitDestroyEvent.class, e -> brain.onUnitDestroyed(e.unit));
+        //событие приходит, пока постройка ещё на клетке
+        Events.on(BlockDestroyEvent.class, e -> brain.onBlockDestroyed(e.tile.build));
         Events.run(Trigger.update, brain::update);
 
         Events.on(ClientLoadEvent.class, e -> {

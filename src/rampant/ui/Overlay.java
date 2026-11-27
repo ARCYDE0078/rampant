@@ -5,11 +5,13 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import mindustry.ai.*;
+import mindustry.gen.*;
 import mindustry.graphics.*;
 import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.squad.*;
 
 import static mindustry.Vars.*;
 
@@ -22,6 +24,8 @@ public class Overlay{
     /** Маршруты по земле для лёгких, средних и тяжёлых юнитов. */
     private static final Color[] groundRouteColors = {Color.valueOf("ffd37f"), Color.valueOf("ff7a3d"), Color.valueOf("d94dff")};
     private static final Color airRouteColor = Color.valueOf("6ecdec");
+    private static final Color gatherColor = Color.valueOf("fff48a"), assaultColor = Color.valueOf("ff4a4a"),
+        escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43");
 
     private final Brain brain;
 
@@ -121,6 +125,7 @@ public class Overlay{
                 }
             }
         }
+        drawSquads();
         Draw.reset();
         Draw.z(previousZ);
     }
@@ -133,6 +138,43 @@ public class Overlay{
     private static float routeY(Routes.Slot slot, RouteField field, int node){
         int y = node / field.width;
         return slot.air ? IntelGrid.center(y) : y * tilesize;
+    }
+
+    /**
+     * Жёлтый круг - место сбора отряда, красное колечко - середина ударившего. Зелёные линии идут от
+     * саппортов к тем, кого они прикрывают. Красный крест - пролом, оранжевое кольцо - зов о помощи.
+     */
+    private void drawSquads(){
+        for(Squad squad : brain.squads.list()){
+            if(squad.state() == Squad.State.gather){
+                Draw.color(gatherColor, 0.9f);
+                Lines.stroke(2f);
+                Lines.circle(squad.rallyX(), squad.rallyY(), squad.rallyRadius());
+            }else if(squad.state() == Squad.State.assault){
+                Draw.color(assaultColor, 0.9f);
+                Lines.stroke(2f);
+                Lines.circle(squad.x(), squad.y(), 12f);
+            }
+            Draw.color(escortColor, 0.8f);
+            Lines.stroke(1.5f);
+            for(Member member : squad.members()){
+                Unit unit = member.unit(), anchor = member.anchor();
+                if(anchor != null) Lines.line(unit.x, unit.y, anchor.x, anchor.y);
+            }
+        }
+
+        for(Hotspots.Spot spot : brain.squads.hotspots.all()){
+            if(!spot.active()) continue;
+            Lines.stroke(3f);
+            if(spot.kind == Hotspots.Kind.breach){
+                Draw.color(assaultColor);
+                Lines.line(spot.x() - 10f, spot.y() - 10f, spot.x() + 10f, spot.y() + 10f);
+                Lines.line(spot.x() - 10f, spot.y() + 10f, spot.x() + 10f, spot.y() - 10f);
+            }else{
+                Draw.color(callColor);
+                Lines.circle(spot.x(), spot.y(), 18f);
+            }
+        }
     }
 
     /** Белое кольцо - ИИ про эту турель знает, серое перечёркнутое - не знает: идёт разведка, а её ещё не видели. */

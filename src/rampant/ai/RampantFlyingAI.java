@@ -10,19 +10,22 @@ import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.squad.*;
 
 import static mindustry.Vars.*;
 import static mindustry.world.meta.BlockFlag.*;
 
 /**
  * Летающий ИИ игры, который выбирает, какую из подходящих целей меньше прикрывают, и летит к ней
- * в обход зенитных турелей. Вблизи цели атакует как обычно.
+ * в обход зенитных турелей. Перед огнём ждёт свой отряд, вблизи цели атакует как обычно.
  */
-public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
+public class RampantFlyingAI extends FlyingAI implements SquadMember{
     /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
     private static final BlockFlag[] randomFlags = {core, storage, generator, launchPad, factory, repair, battery, reactor, drill};
     private static final Rand random = new Rand();
-    private static final Vec2 move = new Vec2();
+    private static final Vec2 move = new Vec2(), rally = new Vec2();
+    /** В таком круге у точки сбора летающие зависают. */
+    private static final float loiterRadius = 40f;
     /** Как часто заново решать, какой род целей интересен. */
     private static final float planTicks = 30f;
     /** На сколько крупных клеток вперёд смотреть: так ломаная по сетке сглаживается. */
@@ -30,21 +33,34 @@ public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
     private static final float engageSlack = 1.5f;
 
     private final Brain brain;
+    private final Member member = new Member(this);
     private Routes.Slot slot;
+    /** Последнее готовое поле: выручает, пока для нового ещё идёт расчёт. */
+    private @Nullable Routes.Slot ready;
     /** Род целей, к которым ведём; null - сейчас действует обычный ИИ. */
     private @Nullable BlockFlag plan;
     private float planTimer;
     private @Nullable Building goal;
     /** Долетели и атакуем: цель не меняем, пока она жива и рядом. */
-    private boolean engaged, routing;
+    private boolean engaged, routing, holding;
 
     public RampantFlyingAI(Brain brain){
         this.brain = brain;
     }
 
     @Override
+    public Member member(){
+        return member;
+    }
+
+    @Override
     public Routes.Slot routeSlot(){
         return slot;
+    }
+
+    /** Ждал ли своих на последнем ходу. */
+    public boolean holding(){
+        return holding;
     }
 
     /** Летел ли юнит по нашему маршруту на последнем ходу. */
@@ -63,7 +79,7 @@ public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
     @Override
     public void updateMovement(){
         slot = null;
-        routing = false;
+        routing = holding = false;
 
         if(!brain.uses(Tactic.airAvoid) || !unit.hasWeapons() || !unit.isFlying()){
             forget();
@@ -101,8 +117,14 @@ public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
     }
 
     private boolean followRoute(){
-        slot = brain.routes.air(unit.team, plan, ThreatCost.toughness(unit.type.health));
+        int toughness = brain.squads.toughnessFor(this, unit);
+        slot = brain.routes.air(unit.team, plan, toughness);
         RouteField field = slot.field();
+        if(field != null){
+            ready = slot;
+        }else if(ready != null && ready.team == unit.team && ready.goal == plan){
+            field = ready.field();
+        }
         if(field == null) return false;
 
         int width = field.width;
@@ -114,6 +136,8 @@ public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
 
         goal = build;
         target = build;
+
+        if(waitForSquad(field, node, toughness)) return true;
 
         if(unit.within(build, engageRadius(build))){
             engaged = true;
@@ -138,6 +162,29 @@ public class RampantFlyingAI extends FlyingAI implements Routes.Routed{
         unit.movePref(move);
         unit.lookAt(move.angle());
         routing = true;
+        return true;
+    }
+
+    /** Огонь впереди, а отряд ещё не собрался - зависаем у точки сбора. */
+    private boolean waitForSquad(RouteField field, int node, int toughness){
+        if(!brain.uses(Tactic.rally)) return false;
+        boolean safeHere = !brain.squads.dangerousAt(unit.team, true, toughness, unit.x, unit.y);
+
+        boolean front = false;
+        int width = field.width;
+        for(int i = 0; i < SquadRules.airLookAhead && !front; i++){
+            int next = field.next(node % width, node / width);
+            if(next < 0 || next == node) break;
+            node = next;
+            front = brain.squads.firingAt(unit.team, true, toughness,
+                IntelGrid.center(node % width), IntelGrid.center(node / width));
+        }
+        if(!brain.squads.hold(this, unit, safeHere, front)) return false;
+
+        Squad squad = member.squad();
+        moveTo(rally.set(squad.rallyX(), squad.rallyY()), loiterRadius);
+        unit.lookAt(unit.angleTo(goal));
+        routing = holding = true;
         return true;
     }
 

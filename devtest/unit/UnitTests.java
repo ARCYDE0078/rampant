@@ -13,6 +13,7 @@ public class UnitTests{
         grid();
         tactics();
         extraTests();
+        SquadUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);
     }
@@ -391,7 +392,7 @@ public class UnitTests{
         ok("тактика открывается ровно на пороге, и только готовая", consistent);
     }
 
-    private static void ok(String name, boolean value){
+    static void ok(String name, boolean value){
         if(value){
             passed++;
         }else{
