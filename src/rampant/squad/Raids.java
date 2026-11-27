@@ -40,6 +40,8 @@ public final class Raids{
         final long mainCost;
         float since, timeout;
         boolean active;
+        /** Сколько целей разрушено, пока налёт идёт. */
+        int destroyed;
 
         Plan(int id, Squad squad, RaidIntel.Cluster cluster, int start, long mainCost, float now){
             this.id = id;
@@ -148,7 +150,8 @@ public final class Raids{
         return squad.role == Squad.Role.none && squad.state == Squad.State.march && squad.kind != Pathfinder.costNaval
             && allowed(squad.flying()) && squad.eligible >= RaidRules.minRaiders
             && now - squad.born >= RaidRules.formTicks && now >= readyAt.get(key(squad.team, squad.flying()), 0f)
-            && !busy(squad) && !squads.pincers.busy(squad) && planFor(squad.team, squad.flying()) == null;
+            && !busy(squad) && !squads.pincers.busy(squad) && planFor(squad.team, squad.flying()) == null
+            && brain.director.allows(Maneuver.raid, squad.team);
     }
 
     /** Ищет цель, достойную этого отряда, и заказывает к ней дорогу. */
@@ -226,6 +229,11 @@ public final class Raids{
             end(plan, now + RaidRules.retryTicks);
             return;
         }
+        //пока считали дорогу, настроение сменилось или очки ушли на другое
+        if(!brain.director.allows(Maneuver.raid, plan.team)){
+            end(plan, now + RaidRules.retryTicks);
+            return;
+        }
         validate(plan, intel);
         if(plan.targets.isEmpty()){
             end(plan, now + RaidRules.retryTicks);
@@ -250,7 +258,11 @@ public final class Raids{
             }
             length = count * (float)tilesize;
         }
-        if(!split(plan, squads, list, length, now)) end(plan, now + RaidRules.retryTicks);
+        if(!split(plan, squads, list, length, now)){
+            end(plan, now + RaidRules.retryTicks);
+            return;
+        }
+        brain.director.pay(Maneuver.raid, plan.team);
     }
 
     /** Кто в отряде годится в налётчики: не прикрывает, не прикрыт, и есть чем ломать постройки. */
@@ -321,14 +333,40 @@ public final class Raids{
         Intel intel = brain.intel(plan.team);
         if(intel != null) validate(plan, intel);
 
-        if(intel == null || !list.contains(squad, true) || plan.targets.isEmpty()){
+        boolean gone = !list.contains(squad, true);
+        if(intel == null || gone || plan.targets.isEmpty()){
             //всё разгромлено или налётчиков не осталось
-            end(plan, now + RaidRules.cooldownTicks);
+            if(intel != null) judge(plan, gone);
+            end(plan, now + pause());
         }else if(now - plan.since >= plan.timeout
             || squad.state == Squad.State.retreat || squad.state == Squad.State.charge){
             //не получилось: пусть следующий налёт ищет другое место
             shun(intel, plan.team, plan.air, plan.cell, now + RaidRules.rejectTicks);
-            end(plan, now + RaidRules.cooldownTicks);
+            judge(plan, true);
+            end(plan, now + pause());
+        }
+    }
+
+    /**
+     * Хоть что-то разрушили - налёт удался. Ничего, да ещё сами пропали, отступили или не успели, - нет.
+     * А если цели просто перестали быть целями (скажем, турель снова зарядили), судить не о чем.
+     *
+     * @param beaten налётчиков отогнали, перебили или им не хватило времени
+     */
+    private void judge(Plan plan, boolean beaten){
+        if(plan.destroyed > 0 || beaten) brain.director.report(Maneuver.raid, plan.destroyed > 0);
+    }
+
+    /** Сколько после налёта ждать следующего: в настроении налётов - меньше. */
+    private float pause(){
+        return RaidRules.cooldownTicks * brain.director.mood().raidCooldown;
+    }
+
+    /** Разрушена постройка: если это цель идущего налёта, он уже не зря. */
+    void buildingLost(Building build){
+        for(int i = 0; i < plans.size; i++){
+            Plan plan = plans.get(i);
+            if(plan.active && build.team != plan.team && plan.targets.contains(build.pos())) plan.destroyed++;
         }
     }
 

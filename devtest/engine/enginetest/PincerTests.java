@@ -56,7 +56,7 @@ public class PincerTests{
      * Глухой блок посередине: к ядру слева внизу можно пройти понизу (короче) или поверху.
      * Три турели у самого ядра простреливают конец обеих дорог.
      */
-    private void map(Tactic tactic, boolean secondWay, boolean guns){
+    void map(Tactic tactic, boolean secondWay, boolean guns){
         rig.map(150, 90, tiles -> {
             for(int x = 30; x < 100; x++){
                 for(int y = 24; y < 60; y++) tiles.getn(x, y).setBlock(Blocks.stoneWall);
@@ -82,28 +82,28 @@ public class PincerTests{
     }
 
     /** count юнитов плотной кучкой справа внизу. */
-    private void horde(Seq<Unit> out, UnitType type, int count){
+    void horde(Seq<Unit> out, UnitType type, int count){
         for(int i = 0; i < count; i++){
             int n = out.size;
             out.add(help.spawn(type, 130 + n % 4 * 2, 26 + n / 4 * 2));
         }
     }
 
-    private Seq<Unit> mixed(){
+    Seq<Unit> mixed(){
         Seq<Unit> units = new Seq<>();
         horde(units, UnitTypes.mace, 4);
         horde(units, UnitTypes.dagger, 8);
         return units;
     }
 
-    private void run(int ticks){
+    void run(int ticks){
         for(int i = 0; i < ticks; i++){
             if(i % 60 == 0) SquadTests.keepLoaded(turrets);
             rig.step(1);
         }
     }
 
-    private Pincers.Plan active(){
+    Pincers.Plan active(){
         for(Pincers.Plan plan : brain.squads.pincers.plans()){
             if(plan.active()) return plan;
         }
@@ -111,7 +111,7 @@ public class PincerTests{
     }
 
     /** Крутит тики, пока клещи не начнутся. */
-    private Pincers.Plan await(int limit){
+    Pincers.Plan await(int limit){
         for(int i = 0; i < limit; i++){
             if(i % 60 == 0) SquadTests.keepLoaded(turrets);
             rig.step(1);
@@ -125,7 +125,7 @@ public class PincerTests{
         return brain.squads.list().count(s -> s.role() == role);
     }
 
-    private static Seq<Unit> unitsOf(Squad squad){
+    static Seq<Unit> unitsOf(Squad squad){
         Seq<Unit> out = new Seq<>();
         for(Member m : squad.members()) out.add(m.unit());
         return out;
@@ -147,7 +147,7 @@ public class PincerTests{
         return highest;
     }
 
-    private static boolean goesTop(RouteField field){
+    static boolean goesTop(RouteField field){
         if(field == null) return false;
         for(int[] path : field.paths){
             for(int node : path){

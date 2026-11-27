@@ -24,6 +24,8 @@ public class Experience{
     public static final String setAttempts = "rampant-attempts-mode";
     /** Хардкор: враг с первой волны знает все тактики. */
     public static final String setAllTactics = "rampant-all-tactics";
+    /** Потолок ума: насколько умным враг вообще может стать, см. {@link MindRules}. */
+    public static final String setMindCap = "rampant-mind-cap";
 
     public static final float perWave = 100f;
     /** В режиме атаки без волн столько тиков заменяют одну волну. */
@@ -49,8 +51,20 @@ public class Experience{
 
     /** Опыт, по которому открываются тактики: отладочный ползунок перекрывает настоящий. */
     public float current(){
+        return shown(stored());
+    }
+
+    /**
+     * Какая часть накопленного идёт в дело. Потолок ума сам опыт не трогает: он копится дальше, и
+     * поднятый потолок сразу возвращает врагу всё, до чего он дорос. Отладочный ползунок потолка не знает.
+     */
+    private float shown(float stored){
         int debug = Core.settings.getInt(setDebugXp, -1);
-        return debug >= 0 ? debug * 100f : stored();
+        return debug >= 0 ? debug * 100f : Math.min(stored, MindRules.cap(mindCap()));
+    }
+
+    public int mindCap(){
+        return Core.settings.getInt(setMindCap, MindRules.unlimited);
     }
 
     /**
@@ -173,7 +187,8 @@ public class Experience{
         if(start > 0f) announce("rampant.remembers");
     }
 
-    private static void announce(String key){
+    /** Подсказка игроку - себе и всем клиентам. Ею же пользуется директор. */
+    static void announce(String key){
         String text = Core.bundle.get(key);
         Log.info("[RAMPANT] @", Strings.stripColors(text));
         if(!headless && ui != null) ui.showInfoToast(text, 6f);

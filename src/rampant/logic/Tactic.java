@@ -10,6 +10,8 @@ public enum Tactic{
     rally(400, true),
     support(500, true),
     callBreach(600, true),
+    /** Там, где недавно полегло много своих, дорога на время дорожает. */
+    memory(700, true),
     retreat(800, true),
     kiting(900, true),
     novaFlight(1000, true),

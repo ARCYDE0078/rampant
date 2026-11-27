@@ -1,18 +1,25 @@
 package enginetest;
 
+import arc.*;
 import arc.util.*;
 import mindustry.content.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.type.*;
 import mindustry.world.*;
+import rampant.*;
 import rampant.intel.*;
+import rampant.logic.*;
 import rampant.util.*;
 
 import java.util.*;
 
 import static mindustry.Vars.*;
 
-/** Замер скорости на большой застроенной карте. Порог: ни одна фаза в обычном режиме не дольше 5 мс. */
+/**
+ * Замер скорости на большой застроенной карте. Порог 5 мс: медианы разведки и среднее по отрядам.
+ * Всплески в игре (разведка, снимок для маршрутов) только пишутся в лог: они зависят от машины и сборки мусора.
+ */
 public class PerfTests{
     private final Rig rig;
 
@@ -20,8 +27,11 @@ public class PerfTests{
         this.rig = rig;
     }
 
-    public void run(){
-        int size = 1000;
+    private static final int size = 1000;
+    private int turrets, buildings;
+
+    /** Большая застроенная карта с заряженными турелями. */
+    private void build(){
         Block[] filler = {Blocks.copperWall, Blocks.conveyor, Blocks.router, Blocks.solarPanel, Blocks.conveyor, Blocks.copperWall};
 
         rig.map(size, size, tiles -> {
@@ -42,7 +52,8 @@ public class PerfTests{
             }
         });
 
-        int turrets = 0, buildings = 0;
+        turrets = 0;
+        buildings = 0;
         for(Building b : Team.sharded.data().buildings){
             buildings++;
             if(b.block == Blocks.duo){
@@ -59,6 +70,10 @@ public class PerfTests{
 
         //без этого юнитов игрока срезал бы лимит и нагрузка от них не измерялась бы
         state.rules.disableUnitCap = true;
+    }
+
+    public void run(){
+        build();
         for(int i = 0; i < 600; i++){
             UnitTypes.dagger.spawn(Team.sharded, 600f + (i % 60) * 20f, 7500f + (i / 60) * 20f);
         }
@@ -89,6 +104,49 @@ public class PerfTests{
         rig.ok("угрозы быстрее 5 мс", threat < 5f);
         rig.ok("юниты противника быстрее 5 мс", mobile < 5f);
         rig.ok("ценность быстрее 5 мс", value < 5f);
+
+        allTactics();
+    }
+
+    /**
+     * Толпа из разных родов войск со всеми тактиками сразу. Замеры по фазам не видят работу ИИ самих юнитов,
+     * поэтому ещё сравнивается весь тик: тот же бой с выключенным модом и с хардкором.
+     */
+    private void allTactics(){
+        //первый прогон только греет JIT, иначе первым замеренным достаётся лишнее время
+        battle(false);
+        float vanilla = battle(false);
+        float smart = battle(true);
+
+        Log.info("[RAMPANTTEST]      тик целиком, мс: без мода @, все тактики @", Strings.fixed(vanilla, 2), Strings.fixed(smart, 2));
+        float squads = 0f;
+        for(Perf.Timer t : rig.brain.perf.all){
+            Log.info("[RAMPANTTEST]      все тактики, фаза @: среднее @ мс, худшее @ мс, замеров @", t.name, Strings.fixed(t.average, 2), Strings.fixed(t.worst, 2), t.count);
+            if(t == rig.brain.perf.squads) squads = t.average;
+        }
+        rig.ok("отряды со всеми тактиками в среднем быстрее 5 мс",
+            rig.brain.perf.squads.count > 0 && squads < 5f, Strings.fixed(squads, 2));
+
+        Core.settings.put(Experience.setAllTactics, false);
+        Core.settings.put(Brain.setEnabled, true);
+    }
+
+    /** @return среднее время тика, мс, за 15 секунд боя */
+    private float battle(boolean mod){
+        Core.settings.put(Brain.setEnabled, mod);
+        Core.settings.put(Experience.setAllTactics, mod);
+        build();
+        UnitType[] mix = {UnitTypes.dagger, UnitTypes.mace, UnitTypes.fortress, UnitTypes.nova, UnitTypes.pulsar,
+            UnitTypes.atrax, UnitTypes.crawler, UnitTypes.flare, UnitTypes.zenith, UnitTypes.mega};
+        for(int i = 0; i < 400; i++){
+            //толпа прямо у переднего края застройки: стрельба и тактики начинаются сразу
+            mix[i % mix.length].spawn(Team.crux, 5200f + (i % 40) * 24f, 600f + (i / 40) * 24f);
+        }
+        rig.step(2);
+        rig.brain.perf.reset();
+        long start = System.nanoTime();
+        rig.step(900);
+        return (System.nanoTime() - start) / 1_000_000f / 900f;
     }
 
     private static float median(Runnable task){

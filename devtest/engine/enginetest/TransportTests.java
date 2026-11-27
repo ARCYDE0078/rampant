@@ -54,7 +54,7 @@ public class TransportTests{
 
     // --- приёмы ---
 
-    private static int aboard(Unit unit){
+    static int aboard(Unit unit){
         return TransportSteering.passengers(unit);
     }
 
@@ -83,7 +83,7 @@ public class TransportTests{
     }
 
     /** Крутит тики, пока на борту не окажется нужное число пассажиров. @return сколько тиков прошло, -1 - не дождались */
-    private int until(Unit carrier, int count, int limit){
+    int until(Unit carrier, int count, int limit){
         for(int i = 0; i < limit; i++){
             squads.tick();
             if(aboard(carrier) == count) return i;
@@ -91,7 +91,7 @@ public class TransportTests{
         return -1;
     }
 
-    private void open(int w, int h){
+    void open(int w, int h){
         rig.map(w, h);
         squads.core();
         squads.unlock(Tactic.transport);

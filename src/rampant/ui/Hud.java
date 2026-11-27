@@ -52,6 +52,8 @@ public class Hud{
 
         text.append("[accent]RAMPANT[]\n");
         text.append(Core.bundle.format("rampant.hud.xp", (int)xp.current(), (int)xp.stored())).append('\n');
+        int level = xp.allTactics() ? MindRules.unlimited : MindRules.levelOf(xp.current());
+        text.append(Core.bundle.format("rampant.hud.level", Core.bundle.get("rampant.hud.level." + level))).append('\n');
         text.append(Core.bundle.format("rampant.hud.speed", fixed(speed.total), fixed(speed.difficulty),
             fixed(speed.sector), fixed(speed.players), fixed(speed.attempts))).append('\n');
 
@@ -79,6 +81,8 @@ public class Hud{
                 intel.turrets.size, intel.seenCount())).append('\n');
         }
 
+        if(brain.director.running()) appendDirector();
+
         if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)
             || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)
             || brain.uses(Tactic.sabotage)) appendSquads();
@@ -89,6 +93,27 @@ public class Hud{
             text.append("\n  ").append(Core.bundle.get("rampant.hud.perf." + timer.name))
                 .append(": ").append(fixed(timer.average)).append(" / ").append(fixed(timer.worst));
         }
+    }
+
+    /** Настроение, а под ним - сколько у кого очков и почём сейчас хитрости. */
+    private void appendDirector(){
+        Director director = brain.director;
+        text.append(Core.bundle.format("rampant.hud.mood",
+            Core.bundle.get("rampant.moodname." + director.mood().name()), director.book().wavesLeft)).append('\n');
+        if(director.free()){
+            text.append(Core.bundle.get("rampant.hud.free")).append('\n');
+            return;
+        }
+        for(Intel intel : brain.intels){
+            text.append(Core.bundle.format("rampant.hud.points", intel.team.coloredName(),
+                Strings.fixed(director.book().points(intel.team.id), 1), price(director, Maneuver.pincers),
+                price(director, Maneuver.raid), price(director, Maneuver.drop))).append('\n');
+        }
+    }
+
+    /** Цена хитрости; в настроении без хитростей её нет. */
+    private static String price(Director director, Maneuver maneuver){
+        return director.mood().maneuvers ? Strings.fixed(director.price(maneuver), 1) : "-";
     }
 
     private void appendSquads(){

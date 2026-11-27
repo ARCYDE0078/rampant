@@ -34,6 +34,8 @@ public class Brain{
     private static final Tactic[] tactics = Tactic.values();
 
     public final Experience experience = new Experience();
+    /** Настроения и очки: решает, когда врагу хитрить. */
+    public final Director director = new Director(experience);
     public final Perf perf = new Perf();
     public final Routes routes = new Routes(perf);
     public final Squads squads = new Squads(this);
@@ -70,6 +72,7 @@ public class Brain{
 
     /** Забыть всё насчитанное о поле боя: отряды, дороги, разведку. Опыт остаётся. */
     private void release(){
+        teams.clear();
         intels.clear();
         routes.reset();
         squads.reset();
@@ -82,6 +85,7 @@ public class Brain{
     public void reset(){
         release();
         experience.reset();
+        director.reset();
         perf.reset();
         Arrays.fill(unlocked, false);
     }
@@ -103,6 +107,8 @@ public class Brain{
         float xp = on ? experience.current() : 0f;
         boolean all = on && experience.allTactics();
         for(int i = 0; i < tactics.length; i++) unlocked[i] = on && tactics[i].unlockedAt(xp, all);
+        routes.memory = uses(Tactic.memory);
+        director.refresh(on, uses(Tactic.rally));
     }
 
     /** Раз в кадр, до обновления юнитов. */
@@ -115,6 +121,7 @@ public class Brain{
         if(!active() || state.isPaused() || state.gameOver) return;
 
         experience.tick(Time.delta);
+        director.tick(Time.delta, teams);
 
         takeoverTimer -= Time.delta;
         if(takeoverTimer <= 0f){
@@ -217,6 +224,7 @@ public class Brain{
     public void onUnitDestroyed(Unit unit){
         if(!active()) return;
         squads.unitLost(unit);
+        if(unit.controller() instanceof Carrier carrier) carrier.transport().destroyed(unit);
         Intel intel = intel(unit.team);
         if(intel != null) intel.unitLost(unit);
     }
@@ -226,6 +234,10 @@ public class Brain{
     }
 
     public void onWave(){
-        if(active()) experience.onWave();
+        if(!active()) return;
+        experience.onWave();
+        //эта же волна могла открыть тактику - директор должен узнать о ней до своего дохода
+        refreshUnlocked();
+        director.onWave(teams, uses(Tactic.sabotage) || uses(Tactic.transport));
     }
 }

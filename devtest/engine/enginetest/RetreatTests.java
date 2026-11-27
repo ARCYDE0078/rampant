@@ -54,7 +54,7 @@ public class RetreatTests{
 
     // --- приёмы ---
 
-    private Seq<Unit> group(UnitType type, int count, int tx, int ty, float hp){
+    Seq<Unit> group(UnitType type, int count, int tx, int ty, float hp){
         Seq<Unit> units = new Seq<>();
         for(int i = 0; i < count; i++){
             Unit unit = squads.spawn(type, tx + i % 3 * 2, ty + i / 3 * 2);
@@ -64,7 +64,7 @@ public class RetreatTests{
         return units;
     }
 
-    private static void wound(Seq<Unit> units, float share){
+    static void wound(Seq<Unit> units, float share){
         for(Unit unit : units) unit.health -= unit.health * share;
     }
 
@@ -92,13 +92,13 @@ public class RetreatTests{
         return out.toString();
     }
 
-    private static Squad.State stateOf(Unit unit){
+    static Squad.State stateOf(Unit unit){
         Squad squad = SquadTests.squadOf(unit);
         return squad == null ? null : squad.state();
     }
 
     /** Крутит тики, пока отряд первого юнита не окажется в этом состоянии. @return сколько прошло, -1 - не дождались */
-    private int await(Unit unit, Squad.State state, int limit, Building[] reload){
+    int await(Unit unit, Squad.State state, int limit, Building[] reload){
         for(int t = 0; t <= limit; t++){
             if(stateOf(unit) == state) return t;
             if(reload != null && t % 60 == 0) SquadTests.keepLoaded(reload);
@@ -107,7 +107,7 @@ public class RetreatTests{
         return -1;
     }
 
-    private void run(int count, Building[] reload){
+    void run(int count, Building[] reload){
         for(int t = 0; t < count; t++){
             if(reload != null && t % 60 == 0) SquadTests.keepLoaded(reload);
             squads.tick();

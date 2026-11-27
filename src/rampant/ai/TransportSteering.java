@@ -51,6 +51,8 @@ public final class TransportSteering{
     private float waiting;
     /** Везём к цели; высаживаем; на борту есть набранные нами. */
     private boolean delivering, unloading, mine;
+    /** Рейс оплачен, а чем он кончился, директор ещё не знает. */
+    private boolean haul;
     /** Воздушное поле, по которому летели на последнем ходу, или null. */
     @Nullable Routes.Slot slot;
     private @Nullable Routes.Slot ready;
@@ -121,6 +123,7 @@ public final class TransportSteering{
         if(!brain.uses(Tactic.transport)){
             pick = null;
             delivering = false;
+            haul = false;
             //набранное нами возвращаем, а груз, с которым юнит появился, - забота обычного ИИ
             if(mine && cargo) unloading = true;
             if(!unloading || !cargo){
@@ -133,7 +136,11 @@ public final class TransportSteering{
 
         if(TransportRules.wounded(unit.health, unit.maxHealth)){
             pick = null;
-            if(cargo) unloading = true;
+            if(cargo){
+                unloading = true;
+                //носителя подбили по дороге - рейс не удался
+                settle(unit, false);
+            }
         }
         if(unloading){
             pick = null;
@@ -175,6 +182,7 @@ public final class TransportSteering{
             if(!free || cooldown > 0f || searchTimer > 0f) return false;
             searchTimer = TransportRules.searchTicks;
             if(mustEmpty(unit) || !TransportRules.fitToStart(unit.health, unit.maxHealth)) return false;
+            if(!brain.director.allows(Maneuver.drop, unit.team)) return false;
             pick = search(unit, pay, TransportRules.searchRadius);
             if(pick == null) return false;
             chase = 0f;
@@ -191,8 +199,20 @@ public final class TransportSteering{
         return true;
     }
 
+    /** Сообщает директору исход оплаченного рейса - только первый: дальше это уже его последствия. */
+    private void settle(Unit unit, boolean success){
+        if(!haul) return;
+        haul = false;
+        brain.director.report(Maneuver.drop, success);
+    }
+
+    /** Носитель погиб. */
+    public void destroyed(Unit unit){
+        if(unit instanceof Payloadc pay && cargo(pay) != null) settle(unit, false);
+    }
+
     private void finish(){
-        delivering = unloading = mine = false;
+        delivering = unloading = mine = haul = false;
         goal = null;
         spot = null;
         loading = waiting = 0f;
@@ -294,11 +314,20 @@ public final class TransportSteering{
             return;
         }
         unit.lookAt(rider);
+        //пока летели, очки мог потратить другой: двое на одни и те же очки не поднимутся
+        if(!mine && !brain.director.allows(Maneuver.drop, unit.team)){
+            pick = null;
+            return;
+        }
         int before = pay.payloads().size;
         UnitController controller = rider.controller();
         Call.pickedUnitPayload(unit, rider);
         if(pay.payloads().size > before){
-            if(!mine) loading = 0f;
+            if(!mine){
+                loading = 0f;
+                haul = true;
+                brain.director.pay(Maneuver.drop, unit.team);
+            }
             mine = true;
             if(controller instanceof Rider taken) taken.ride().carrier = null;
             pick = null;
@@ -341,9 +370,12 @@ public final class TransportSteering{
 
         float drop = TransportRules.dropDistance(cargoRange(pay)) + target.block.size * tilesize / 2f;
         boolean now = unit.within(target, drop);
+        if(now) settle(unit, true);
         if(!now && node >= 0){
             TransportRules.forecast(air, intel.grid.air, node, unit.speed(), target.x, target.y, drop, forecast);
             now = TransportRules.doomed(forecast, unit.health + Math.max(0f, unit.shield));
+            //ранняя высадка перед гибельным участком - не успех и не провал: груз цел, но не доехал
+            if(now) haul = false;
         }
         if(now){
             unloading = true;

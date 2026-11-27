@@ -380,8 +380,10 @@ public class Squads{
                 //приманка в бою - самое время; отставших не бросаем, без отряда они ушли бы прямой дорогой
                 attack(squad, false);
             }else{
+                Mood mood = brain.director.mood();
                 SquadRules.Verdict verdict = SquadRules.rally(squad.eligible, squad.ready,
-                    now - squad.lastFront <= SquadRules.frontLostTicks, now - squad.since, squad.lost, squad.totalHealth);
+                    now - squad.lastFront <= SquadRules.frontLostTicks, now - squad.since, squad.lost, squad.totalHealth,
+                    mood.readyShare, mood.patience);
                 if(verdict == SquadRules.Verdict.attack) attack(squad, squad.role == Squad.Role.none);
                 else if(verdict == SquadRules.Verdict.cancel) squad.state = Squad.State.march;
             }
@@ -396,7 +398,8 @@ public class Squads{
         if(!brain.uses(Tactic.retreat) || now < squad.retreatReadyAt) return false;
         float lost = squad.losses.sum(now);
         if(!(lost > 0f)) return false;
-        float share = lost / (squad.alive + lost);
+        //в натиске те же потери кажутся меньше, в осаде своих берегут
+        float share = lost / (squad.alive + lost) / brain.director.mood().nerve;
         //с меньшими потерями никуда не бегут - дальше можно не считать
         if(share < RetreatRules.unitShare || runners(squad) == 0) return false;
         Intel intel = brain.intel(squad.team);
@@ -710,6 +713,7 @@ public class Squads{
 
     /** Разрушена какая-то постройка: если рядом враги её владельца, это их пролом. */
     public void buildingLost(Building build){
+        raids.buildingLost(build);
         if(!brain.uses(Tactic.callBreach) || build.team == Team.derelict) return;
         for(int i = 0; i < brain.intels.size; i++){
             Team team = brain.intels.get(i).team;

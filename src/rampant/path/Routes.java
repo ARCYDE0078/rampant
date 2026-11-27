@@ -7,6 +7,7 @@ import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.world.meta.*;
 import rampant.intel.*;
+import rampant.logic.*;
 import rampant.util.*;
 
 import java.util.*;
@@ -128,6 +129,9 @@ public class Routes{
     private final RouteBuilder builder = new RouteBuilder();
     private final IntSeq tmpTargets = new IntSeq();
     private final Perf perf;
+
+    /** Дорожает ли дорога там, где недавно полегло много своих, см. {@link MemoryRules}. */
+    public boolean memory;
 
     private Executor executor;
     private PenaltyHook penaltyHook;
@@ -429,6 +433,8 @@ public class Routes{
             sources = slot.probe.positions(slot.team, tmpTargets).toArray();
         }
         int[] penalty = penalties(intel.grid.routeGround, slot.toughness, ThreatCost.groundMax);
+        //раньше поправки: пролом должен манить и туда, где перед ним многие полегли
+        if(memory) MemoryRules.add(penalty, intel.grid.deaths, MemoryRules.groundMax);
         if(penaltyHook != null) penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
         if(slot.extra != null && slot.extra.length == penalty.length){
             for(int i = 0; i < penalty.length; i++) penalty[i] += slot.extra[i];
@@ -467,6 +473,7 @@ public class Routes{
     private Task prepareAir(Slot slot, Intel intel){
         IntelGrid grid = intel.grid;
         int[] penalty = penalties(grid.routeAir, slot.toughness, ThreatCost.airMax);
+        if(memory) MemoryRules.add(penalty, grid.deaths, MemoryRules.airMax);
 
         Seq<Building> buildings;
         if(slot.raid()){

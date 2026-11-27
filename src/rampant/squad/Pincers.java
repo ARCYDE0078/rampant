@@ -100,7 +100,8 @@ public final class Pincers{
 
         for(int i = 0; i < list.size; i++){
             Squad squad = list.get(i);
-            if(candidate(squad, now) && planOf(squad.team) == null && !squads.raids.busy(squad)) consider(squad, now);
+            if(candidate(squad, now) && planOf(squad.team) == null && !squads.raids.busy(squad)
+                && brain.director.allows(Maneuver.pincers, squad.team)) consider(squad, now);
         }
     }
 
@@ -157,6 +158,12 @@ public final class Pincers{
             abandon(plan, now);
             return;
         }
+        if(!brain.director.allows(Maneuver.pincers, plan.team)){
+            //пока считали обход, настроение сменилось или очки ушли на другое - отряд ещё проверим
+            squad.pincerChecked = false;
+            abandon(plan, now);
+            return;
+        }
         RouteField field = request(plan, squad.toughness).field();
         if(!fits(field)){
             if(now - plan.since > PincerRules.planTicks) abandon(plan, now);
@@ -169,7 +176,9 @@ public final class Pincers{
             brain.routes.plainCost(intel, plan.costType, squad.toughness, buffer, count), shared)
             || !split(plan, squads, list, now)){
             abandon(plan, now);
+            return;
         }
+        brain.director.pay(Maneuver.pincers, plan.team);
     }
 
     /** Отделяет приманку: самых дешёвых из тех, кто никого не прикрывает и кого никто не прикрывает. */
@@ -229,10 +238,14 @@ public final class Pincers{
             plan.noiseAt = Math.max(plan.noiseAt, decoy.lastDanger);
             if(!list.contains(decoy, true)) plan.decoy = null;
         }
-        if(!list.contains(squad, true) || squad.size() < 2 || now - plan.since >= PincerRules.activeTicks
-            || squad.state == Squad.State.retreat || squad.state == Squad.State.charge || arrived(squad)){
-            end(plan, now + PincerRules.cooldownTicks);
-        }
+        boolean broken = !list.contains(squad, true) || squad.size() < 2
+            || squad.state == Squad.State.retreat || squad.state == Squad.State.charge;
+        boolean there = arrived(squad);
+        if(!broken && !there && now - plan.since < PincerRules.activeTicks) return;
+        //дошли до ядра - получилось, чем бы там ни кончилось; не дошли и развалились - нет;
+        //а если просто вышло время, судить не о чем
+        if(there || broken) brain.director.report(Maneuver.pincers, there);
+        end(plan, now + PincerRules.cooldownTicks);
     }
 
     private static boolean arrived(Squad squad){

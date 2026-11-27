@@ -64,12 +64,12 @@ public class RaidTests{
 
     // --- карта и приёмы ---
 
-    private void map(Tactic tactic){
+    void map(Tactic tactic){
         map(tactic, 150, null);
     }
 
     /** Ровная карта: ядро слева внизу, враги появляются справа внизу, цели - вдали от их прямой дороги. */
-    private void map(Tactic tactic, int width, Cons<Tiles> extra){
+    void map(Tactic tactic, int width, Cons<Tiles> extra){
         loaded.clear();
         drills.clear();
         rig.map(width, 100, extra);
@@ -78,13 +78,13 @@ public class RaidTests{
     }
 
     /** Три турели без патронов - дыра в обороне. */
-    private Building[] dry(int x, int y){
+    Building[] dry(int x, int y){
         Building[] out = new Building[3];
         for(int i = 0; i < out.length; i++) out[i] = rig.place(Blocks.duo, x + i * 3, y, Team.sharded);
         return out;
     }
 
-    private Seq<Unit> horde(Seq<Unit> out, UnitType type, int count){
+    Seq<Unit> horde(Seq<Unit> out, UnitType type, int count){
         for(int i = 0; i < count; i++){
             int n = out.size;
             out.add(help.spawn(type, 126 + n % 4 * 2, 26 + n / 4 * 2));
@@ -92,11 +92,11 @@ public class RaidTests{
         return out;
     }
 
-    private Seq<Unit> horde(UnitType type, int count){
+    Seq<Unit> horde(UnitType type, int count){
         return horde(new Seq<>(), type, count);
     }
 
-    private void tick(int i){
+    void tick(int i){
         if(i % 60 == 0){
             for(Building b : loaded) Rig.fill(b, Items.copper);
             for(Building b : drills){
@@ -106,18 +106,18 @@ public class RaidTests{
         rig.step(1);
     }
 
-    private void run(int ticks){
+    void run(int ticks){
         for(int i = 0; i < ticks; i++) tick(i);
     }
 
-    private Raids.Plan active(){
+    Raids.Plan active(){
         for(Raids.Plan plan : brain.squads.raids.plans()){
             if(plan.active()) return plan;
         }
         return null;
     }
 
-    private Raids.Plan await(int limit){
+    Raids.Plan await(int limit){
         for(int i = 0; i < limit; i++){
             tick(i);
             Raids.Plan plan = active();
@@ -140,7 +140,7 @@ public class RaidTests{
         return brain.squads.list().count(s -> s.role() == Squad.Role.raid);
     }
 
-    private static Seq<Unit> unitsOf(Squad squad){
+    static Seq<Unit> unitsOf(Squad squad){
         Seq<Unit> out = new Seq<>();
         for(Member m : squad.members()) out.add(m.unit());
         return out;
@@ -150,7 +150,7 @@ public class RaidTests{
         return world.build(build.pos()) != build;
     }
 
-    private static int destroyed(Building[] builds){
+    static int destroyed(Building[] builds){
         int n = 0;
         for(Building b : builds){
             if(gone(b)) n++;

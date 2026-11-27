@@ -55,8 +55,13 @@ public final class SquadRules{
 
     /** Сколько юнитов из eligible должны быть на месте. */
     public static int needed(int eligible){
+        return needed(eligible, readyShare);
+    }
+
+    /** @param share какая доля отряда нужна для удара */
+    public static int needed(int eligible, float share){
         //вычитание гасит погрешность: 5 * 0.8f чуть больше 4 и без него дало бы 5
-        return Math.max(1, (int)Math.ceil(eligible * readyShare - 0.001f));
+        return Math.max(1, (int)Math.ceil(eligible * share - 0.001f));
     }
 
     /**
@@ -70,9 +75,21 @@ public final class SquadRules{
      * @param totalHealth  всё здоровье отряда
      */
     public static Verdict rally(int eligible, int ready, boolean frontSeen, float elapsed, float lost, float totalHealth){
+        return rally(eligible, ready, frontSeen, elapsed, lost, totalHealth, readyShare, 1f);
+    }
+
+    /**
+     * То же с поправками на настроение врага.
+     *
+     * @param share    какая доля отряда нужна для удара
+     * @param patience во сколько раз дольше обычного ждать отставших
+     */
+    public static Verdict rally(int eligible, int ready, boolean frontSeen, float elapsed, float lost, float totalHealth,
+                                float share, float patience){
         if(lost > 0f && lost >= totalHealth * hurtShare) return Verdict.attack;
+        //пропавший огонь от настроения не зависит: копиться не перед чем
         if(!frontSeen && elapsed > frontLostTicks) return Verdict.cancel;
-        if(ready >= needed(eligible) || elapsed >= rallyTimeout) return Verdict.attack;
+        if(ready >= needed(eligible, share) || elapsed >= rallyTimeout * patience) return Verdict.attack;
         return Verdict.wait;
     }
 

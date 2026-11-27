@@ -4,6 +4,7 @@ import arc.*;
 import arc.util.*;
 import mindustry.game.EventType.*;
 import rampant.*;
+import rampant.logic.*;
 
 /**
  * Стенд на НАСТОЯЩЕМ движке (headless-сервер): мод подключается как есть, карты строятся кодом,
@@ -17,6 +18,9 @@ public class RampantEngineTest extends mindustry.mod.Mod{
             try{
                 Time.setDeltaProvider(() -> 1f);
                 String only = System.getProperty("rampant.suite", "");
+                //остальные наборы проверяют тактики сами по себе: настроения и очки им только мешали бы.
+                //Директора включает (и потом снова выключает) только набор «мозг»
+                Core.settings.put(Director.setMoods, false);
                 if(runs(only, "intel")) suite("слои разведки", () -> new IntelTests(rig).run(), rig);
                 if(runs(only, "xp")) suite("опыт ИИ", () -> new ExperienceTests(rig).run(), rig);
                 if(runs(only, "perf")) suite("скорость", () -> new PerfTests(rig).run(), rig);
@@ -30,6 +34,7 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "spread")) suite("рассредоточение", () -> new SpreadTests(rig).run(), rig);
                 if(runs(only, "raids")) suite("налёты", () -> new RaidTests(rig).run(), rig);
                 if(runs(only, "baits")) suite("приманки", () -> new BaitTests(rig).run(), rig);
+                if(runs(only, "brain")) suite("мозг", () -> new BrainTests(rig).run(), rig);
             }finally{
                 Log.info("[RAMPANTTEST] ИТОГ: @ прошло, @ упало", rig.passed, rig.failed);
                 Core.app.exit();
