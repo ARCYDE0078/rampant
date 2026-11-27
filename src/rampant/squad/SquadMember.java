@@ -12,4 +12,7 @@ public interface SquadMember extends UnitController, Routes.Routed{
 
     /** Брать ли его в отряд прямо сейчас: занятый перевозкой летает сам по себе. */
     boolean enlistable();
+
+    /** Может ли идти в налёт: есть оружие против построек и он не занят одним самоподрывом. */
+    boolean canRaid();
 }

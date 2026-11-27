@@ -30,6 +30,8 @@ public class Intel{
 
     public final Team team;
     public final IntelGrid grid;
+    /** Что из чужого стоит громить налётом. */
+    public final RaidIntel raids;
 
     /** Турели противника с последнего обхода. */
     public final Seq<TurretInfo> turrets = new Seq<>(false);
@@ -47,6 +49,7 @@ public class Intel{
     public Intel(Team team, int tilesWide, int tilesHigh){
         this.team = team;
         grid = new IntelGrid(tilesWide, tilesHigh);
+        raids = new RaidIntel(this);
     }
 
     /** Обходит турели противника, отмечает замеченные и перерисовывает слои угрозы. */
@@ -58,6 +61,7 @@ public class Intel{
     public void updateThreat(boolean recon, float ticks){
         scanTurrets();
         updateSeen();
+        raids.watchTurrets(recon, ticks);
         rasterize(recon);
         updateCover();
 
@@ -93,6 +97,7 @@ public class Intel{
             info.dpsAir = hitsAir ? dps : 0f;
             info.splash = dps > 0f ? splashOf(turret) : 0f;
             info.seen = seen.get(info.pos, -1) == build.block.id;
+            info.starving = starvingOf(turret);
             turrets.add(info);
             blockIds.add(build.block.id);
         }
@@ -141,17 +146,28 @@ public class Intel{
         }
     }
 
+    /**
+     * Лазерная турель (мелтдаун) перезаряжается только охлаждением, о чём оценка игры не знает:
+     * сухая опасна, лишь пока идёт луч или остался готовый заряд.
+     */
+    private static boolean dryLaser(BaseTurret.BaseTurretBuild turret){
+        return turret instanceof LaserTurret.LaserTurretBuild laser && ((LaserTurret)laser.block).coolant != null
+            && laser.bullets.isEmpty() && laser.reloadCounter > 0f && laser.liquids.currentAmount() <= 0.001f;
+    }
+
+    /** Нечем или не на чем стрелять. */
+    private static boolean starvingOf(BaseTurret.BaseTurretBuild turret){
+        if(turret.potentialEfficiency <= 0f || dryLaser(turret)) return true;
+        //под читом турели патроны не нужны, а жидкостная при этом всё равно отвечает, что их нет
+        return turret instanceof Turret.TurretBuild build && !build.cheating() && !build.hasAmmo();
+    }
+
     /** Урон в секунду, который турель способна выдать прямо сейчас; без патронов или питания - 0. */
     private static float dpsOf(BaseTurret.BaseTurretBuild turret){
         //без питания, обязательной жидкости или выключенная процессором турель не опасна;
         //оценка игры у непрерывных турелей это не учитывает
         if(turret.potentialEfficiency <= 0f) return 0f;
-        //лазерная турель (мелтдаун) перезаряжается только охлаждением, о чём оценка игры не знает:
-        //сухая опасна, лишь пока идёт луч или остался готовый заряд
-        if(turret instanceof LaserTurret.LaserTurretBuild laser && ((LaserTurret)laser.block).coolant != null
-            && laser.bullets.isEmpty() && laser.reloadCounter > 0f && laser.liquids.currentAmount() <= 0.001f){
-            return 0f;
-        }
+        if(dryLaser(turret)) return 0f;
         //у притягивающего луча (параллакс) оценка игры равна 0, пока ему некого держать, а КПД обнуляется
         //вместе с потреблением. Нам нужна угроза «если подлететь», поэтому берём возможный КПД
         if(turret instanceof TractorBeamTurret.TractorBeamBuild beam){

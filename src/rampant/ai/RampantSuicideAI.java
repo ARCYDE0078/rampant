@@ -68,6 +68,12 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
         return false;
     }
 
+    /** Отдельно в налёт ползуна не берут: это один взрыв. С маленьким отрядом он идёт заодно. */
+    @Override
+    public boolean canRaid(){
+        return false;
+    }
+
     @Override
     public Routes.Slot routeSlot(){
         return steering.slot;

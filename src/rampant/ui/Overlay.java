@@ -29,7 +29,7 @@ public class Overlay{
         escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
         carryColor = Color.valueOf("a98bff"), flankColor = Color.valueOf("4a7bff"),
-        decoyColor = Color.valueOf("b0ff3d");
+        decoyColor = Color.valueOf("b0ff3d"), raidColor = Color.valueOf("12d6a0");
 
     private final Brain brain;
 
@@ -117,7 +117,8 @@ public class Overlay{
             RouteField field = slot.field();
             if(field == null) continue;
 
-            Draw.color(slot.air ? airRouteColor : slot.flank() ? flankColor : groundRouteColors[slot.toughness], 0.75f);
+            Draw.color(slot.raid() ? raidColor : slot.air ? airRouteColor : slot.flank() ? flankColor
+                : groundRouteColors[slot.toughness], 0.75f);
             //лёгкие линии шире, тяжёлые уже - там, где дороги совпадают, видно все цвета
             Lines.stroke(slot.air ? 2f : 4f - slot.toughness);
             for(int[] path : field.paths){
@@ -130,6 +131,7 @@ public class Overlay{
             }
         }
         drawSquads();
+        drawRaids();
         drawCarriers();
         Draw.reset();
         Draw.z(previousZ);
@@ -149,7 +151,8 @@ public class Overlay{
      * Жёлтый круг - место сбора отряда, красное колечко - середина ударившего. Зелёные линии идут от
      * саппортов к тем, кого они прикрывают. Красный крест - пролом, оранжевое кольцо - зов о помощи.
      * Белая линия с квадратом - куда отряд отходит, красный треугольник - идёт до конца. Розовый пунктир -
-     * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает.
+     * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает. Ромб у отряда -
+     * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт.
      */
     private void drawSquads(){
         for(Squad squad : brain.squads.list()){
@@ -172,8 +175,8 @@ public class Overlay{
                 Lines.poly(squad.x(), squad.y(), 3, 18f, 90f);
             }
             if(squad.role() != Squad.Role.none){
-                //клещи: синий ромб - заходят в обход, салатовый - шумят на прямой дороге
-                Draw.color(squad.role() == Squad.Role.flank ? flankColor : decoyColor, 0.95f);
+                Draw.color(squad.role() == Squad.Role.flank ? flankColor
+                    : squad.role() == Squad.Role.raid ? raidColor : decoyColor, 0.95f);
                 Lines.stroke(2.5f);
                 Lines.square(squad.x(), squad.y(), 22f, 45f);
             }
@@ -196,6 +199,22 @@ public class Overlay{
             }else{
                 Draw.color(callColor);
                 Lines.circle(spot.x(), spot.y(), 18f);
+            }
+        }
+    }
+
+    /** Бирюзовые кресты - постройки, которые идут громить налётчики. */
+    private void drawRaids(){
+        Draw.color(raidColor, 0.95f);
+        Lines.stroke(2f);
+        for(Raids.Plan plan : brain.squads.raids.plans()){
+            if(!plan.active()) continue;
+            for(int i = 0; i < plan.targets().size; i++){
+                Building build = world.build(plan.targets().get(i));
+                if(build == null) continue;
+                float half = build.block.size * tilesize / 2f;
+                Lines.line(build.x - half, build.y - half, build.x + half, build.y + half);
+                Lines.line(build.x - half, build.y + half, build.x + half, build.y - half);
             }
         }
     }

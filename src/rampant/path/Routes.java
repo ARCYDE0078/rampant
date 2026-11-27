@@ -69,10 +69,25 @@ public class Routes{
          * появилась бы: при первом расчёте по этому полю ещё никто не идёт, а из-за юнитов поле не пересчитывают.
          */
         private int from = -1;
+        /**
+         * Позиции построек, к которым ведёт дорога налёта, иначе null. Это живой список плана: цели
+         * из него пропадают по мере разгрома.
+         */
+        private IntSeq targets;
 
         /** Дорога в обход главной - для клещей. */
         public boolean flank(){
             return extra != null;
+        }
+
+        /** Дорога к целям налёта. */
+        public boolean raid(){
+            return targets != null;
+        }
+
+        /** Ведут ли оба поля к целям одного и того же налёта (скажем, для разной живучести). */
+        public boolean sameRaid(Slot other){
+            return targets != null && targets == other.targets;
         }
 
         Slot(Team team, boolean air, int costType, int toughness, BlockFlag goal){
@@ -185,6 +200,25 @@ public class Routes{
         if(slot == null){
             slot = new Slot(team, false, costType, toughness, null);
             slot.extra = extra;
+            slot.from = from;
+            add(key, slot);
+        }
+        slot.lastUsed = now;
+        return slot;
+    }
+
+    /**
+     * Дорога налёта: ведёт не к ядрам и не к постройкам одного рода, а к перечисленным постройкам.
+     *
+     * @param tag разделяет разные налёты
+     * @param from клетка, откуда оценивают дорогу: поля карты для земли, крупной сетки для воздуха
+     */
+    public Slot raid(Team team, boolean air, int costType, int toughness, int tag, IntSeq targets, int from){
+        String key = "r" + team.id + ":" + (air ? "a" : String.valueOf(costType)) + ":" + toughness + ":" + tag;
+        Slot slot = slots.get(key);
+        if(slot == null){
+            slot = new Slot(team, air, air ? 0 : costType, toughness, null);
+            slot.targets = targets;
             slot.from = from;
             add(key, slot);
         }
@@ -335,8 +369,8 @@ public class Routes{
         for(int i = 0; i < list.size; i++){
             Slot slot = list.get(i);
             slot.starts.clear();
-            //по обходам волны от точек появления не ходят - только отряды, которым он назначен
-            if(!slot.air && !slot.flank() && state.rules.waves && slot.team == state.rules.waveTeam){
+            //по обходам и дорогам налётов волны от точек появления не ходят - только назначенные отряды
+            if(!slot.air && !slot.flank() && !slot.raid() && state.rules.waves && slot.team == state.rules.waveTeam){
                 for(var spawn : spawner.getSpawns()) slot.starts.add(spawn.array());
             }
             if(slot.from >= 0 && slot.from < width * height) slot.starts.add(slot.from);
@@ -382,8 +416,18 @@ public class Routes{
     }
 
     private Task prepareGround(Slot slot, Intel intel, int width, int height){
-        if(slot.probe == null) slot.probe = new TargetProbe();
-        int[] sources = slot.probe.positions(slot.team, tmpTargets).toArray();
+        int[] sources;
+        if(slot.raid()){
+            tmpTargets.clear();
+            for(int i = 0; i < slot.targets.size; i++){
+                Building build = world.build(slot.targets.get(i));
+                if(build != null && build.team != slot.team) tmpTargets.add(build.tile.array());
+            }
+            sources = tmpTargets.toArray();
+        }else{
+            if(slot.probe == null) slot.probe = new TargetProbe();
+            sources = slot.probe.positions(slot.team, tmpTargets).toArray();
+        }
         int[] penalty = penalties(intel.grid.routeGround, slot.toughness, ThreatCost.groundMax);
         if(penaltyHook != null) penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
         if(slot.extra != null && slot.extra.length == penalty.length){
@@ -424,13 +468,23 @@ public class Routes{
         IntelGrid grid = intel.grid;
         int[] penalty = penalties(grid.routeAir, slot.toughness, ThreatCost.airMax);
 
-        Seq<Building> buildings = indexer.getEnemy(slot.team, slot.goal);
+        Seq<Building> buildings;
+        if(slot.raid()){
+            buildings = new Seq<>();
+            for(int i = 0; i < slot.targets.size; i++){
+                Building b = world.build(slot.targets.get(i));
+                if(b != null && b.team != slot.team) buildings.add(b);
+            }
+        }else{
+            buildings = indexer.getEnemy(slot.team, slot.goal);
+        }
         IntSeq cells = new IntSeq(), dists = new IntSeq(), found = new IntSeq();
         boolean[] taken = new boolean[grid.length];
         for(int i = 0; i < buildings.size; i++){
             Building b = buildings.get(i);
-            //ядро годится всегда, остальные цели - как у игры: только работающие или с запасами
-            if(slot.goal != BlockFlag.core && !activeTarget(b)) continue;
+            //ядро и цели налёта годятся всегда (опустевшая турель «не работает» - потому и цель),
+            //остальные цели - как у игры: только работающие или с запасами
+            if(!slot.raid() && slot.goal != BlockFlag.core && !activeTarget(b)) continue;
             int cell = grid.index(b.x, b.y);
             if(taken[cell]) continue;
             taken[cell] = true;

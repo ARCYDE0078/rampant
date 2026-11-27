@@ -31,6 +31,8 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final float[] probe = new float[2];
     /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
     private boolean following, fleeing, kiting;
+    /** Цель налёта, которую расстреливаем, стоя на месте; как и kiting, живёт до следующего хода. */
+    private @Nullable Building prey;
     /** Вёл ли на последнем ходу полёт: перелёт или посадка. */
     private boolean flightRouting;
     /** Идёт ли юнит сейчас по нашей воле - только это проверяет антизастревание. */
@@ -49,14 +51,18 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         steering.clear();
         flight.clear();
         following = fleeing = kiting = flightRouting = going = awaiting = false;
-        act();
+        Building previous = prey;
+        prey = null;
+        act(previous);
         //занят другим - выбранная турель забыта, и оружие снова наводится как обычно
         if(!kiting) kite.drop();
         if(steering.routing && !steering.holding) going = true;
         watch.update(Time.delta, unit.x, unit.y, going);
     }
 
-    private void act(){
+    private void act(@Nullable Building previous){
+        //налётчику не до других затей: перелёт увёл бы его к ядру, а отстрел турелей - в сторону
+        boolean raiding = brain.squads.raids.raiding(this, unit);
         //застрявшего на время ведёт одна игра, без наших хитростей
         if(!watch.fallingBack()){
             Refuge refuge = brain.squads.retreatOf(this, unit);
@@ -88,7 +94,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                             return;
                         }
                         //отстали за стеной: сперва решаем, не перелететь ли, а дальше полетим уже к нему
-                        if(flight.separated(unit, anchor) && flight.step(this, unit)){
+                        if(!raiding && flight.separated(unit, anchor) && flight.step(this, unit)){
                             steering.clear();
                             flightRouting = true;
                             going = true;
@@ -103,7 +109,8 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                     }
                 }
             }
-            if(brain.uses(Tactic.kiting) && !brain.squads.charging(this, unit) && kite.step(this, unit)){
+            if(raiding && raid(previous)) return;
+            if(!raiding && brain.uses(Tactic.kiting) && !brain.squads.charging(this, unit) && kite.step(this, unit)){
                 kiting = true;
                 going = kite.walking;
                 Building turret = kite.aim(unit);
@@ -111,7 +118,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 flight.settle(this, unit, !kite.walking);
                 return;
             }
-            if(brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
+            if(!raiding && brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
                 && !brain.squads.charging(this, unit) && flight.step(this, unit)){
                 steering.clear();
                 flightRouting = true;
@@ -127,20 +134,34 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         super.updateMovement();
     }
 
-    /** Наводит на турель всё, что уже достаёт, не дожидаясь, пока игра сама перевыберет цель. */
-    private void aimAt(Building turret){
-        target = turret;
+    /** Цель налёта уже на мушке - стоим и громим её. @return false - до целей ещё идти */
+    private boolean raid(@Nullable Building previous){
+        float reach = KiteSteering.reach(unit) * RaidRules.aimShare;
+        if(reach <= 0f || brain.squads.charging(this, unit)) return false;
+        prey = brain.squads.raids.target(this, unit, reach, previous);
+        if(prey == null) return false;
+        aimAt(prey);
+        unit.lookAt(prey);
+        //стоящий и стреляющий считается пришедшим - отряд не ждёт его впустую
+        brain.squads.hold(this, unit, true, false);
+        flight.settle(this, unit, true);
+        return true;
+    }
+
+    /** Наводит на постройку всё, что уже достаёт, не дожидаясь, пока игра сама перевыберет цель. */
+    private void aimAt(Building build){
+        target = build;
         for(WeaponMount mount : unit.mounts){
             if(!KiteSteering.hitsGround(mount.weapon)) continue;
-            if(unit.within(turret, mount.weapon.range() + turret.block.size * tilesize / 2f)) mount.target = turret;
+            if(unit.within(build, mount.weapon.range() + build.block.size * tilesize / 2f)) mount.target = build;
         }
     }
 
     @Override
     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
-        Building turret = kiting && ground ? kite.aim(unit) : null;
-        if(turret != null && Mathf.within(x, y, turret.x, turret.y, range + turret.block.size * tilesize / 2f)){
-            return turret;
+        Building chosen = !ground ? null : kiting ? kite.aim(unit) : prey != null && prey.isValid() ? prey : null;
+        if(chosen != null && Mathf.within(x, y, chosen.x, chosen.y, range + chosen.block.size * tilesize / 2f)){
+            return chosen;
         }
         return super.findTarget(x, y, range, air, ground);
     }
@@ -170,7 +191,19 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     @Override
     public boolean boardable(){
-        return !fleeing && !following && !kiting && !flightRouting && !flight.up();
+        //налётчика унесли бы к ядру
+        return !fleeing && !following && !kiting && !flightRouting && !flight.up()
+            && !brain.squads.raids.raiding(this, unit);
+    }
+
+    @Override
+    public boolean canRaid(){
+        return !watch.fallingBack() && KiteSteering.reach(unit) > 0f;
+    }
+
+    /** Цель налёта, по которой сейчас стреляем с места, или null. */
+    public @Nullable Building raidTarget(){
+        return prey;
     }
 
     /** Ждал ли на последнем ходу транспорт. */

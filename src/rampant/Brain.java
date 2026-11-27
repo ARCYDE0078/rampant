@@ -142,6 +142,7 @@ public class Brain{
             for(int i = 0; i < intels.size; i++){
                 intels.get(i).fadeDeaths(phaseTicks * phasesPerCycle);
                 intels.get(i).updateThreat(recon, phaseTicks * phasesPerCycle);
+                if(uses(Tactic.sabotage)) intels.get(i).raids.forgetEmpty(recon);
             }
             perf.threat.add(Time.timeSinceNanos(start));
         }else if(phase == 1){
@@ -149,7 +150,11 @@ public class Brain{
             perf.mobile.add(Time.timeSinceNanos(start));
         }else if(cycle % 3 == 0){
             //постройки меняются медленно, а обходить их дороже всего - обновляем втрое реже
-            for(int i = 0; i < intels.size; i++) intels.get(i).updateValue();
+            boolean recon = Core.settings.getBool(setRecon, false);
+            for(int i = 0; i < intels.size; i++){
+                intels.get(i).updateValue();
+                if(uses(Tactic.sabotage)) intels.get(i).raids.update(recon);
+            }
             perf.value.add(Time.timeSinceNanos(start));
         }
 
@@ -181,9 +186,11 @@ public class Brain{
             if(intel(team) != null) continue;
             Intel intel = new Intel(team, world.width(), world.height());
             //сразу заполняем все слои, чтобы новая команда не жила секунду «вслепую»
-            intel.updateThreat(Core.settings.getBool(setRecon, false));
+            boolean recon = Core.settings.getBool(setRecon, false);
+            intel.updateThreat(recon);
             intel.updateMobile();
             intel.updateValue();
+            if(uses(Tactic.sabotage)) intel.raids.update(recon);
             intels.add(intel);
         }
     }

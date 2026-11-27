@@ -20,6 +20,7 @@ public class UnitTests{
         TransportUnitTests.run();
         PincerUnitTests.run();
         SpreadUnitTests.run();
+        RaidUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);
     }

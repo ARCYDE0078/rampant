@@ -31,6 +31,8 @@ public class IntelGrid{
     public final float[] deaths;
     /** Урон в секунду своих турелей по наземным и воздушным целям: под такое прикрытие отступают. */
     public final float[] coverGround, coverAir;
+    /** Веса того, что стоит громить налётом (см. {@link RaidIntel}). */
+    public final float[] prey;
 
     public IntelGrid(int tilesWide, int tilesHigh){
         this.tilesWide = tilesWide;
@@ -50,6 +52,36 @@ public class IntelGrid{
         deaths = new float[length];
         coverGround = new float[length];
         coverAir = new float[length];
+        prey = new float[length];
+    }
+
+    /** Сумма по клетке и восьми соседним. */
+    public float around(float[] layer, int cx, int cy){
+        float sum = 0f;
+        for(int y = Math.max(0, cy - 1); y <= Math.min(height - 1, cy + 1); y++){
+            for(int x = Math.max(0, cx - 1); x <= Math.min(width - 1, cx + 1); x++){
+                sum += layer[x + y * width];
+            }
+        }
+        return sum;
+    }
+
+    /** Самое большое значение в клетке и восьми соседних. */
+    public float maxAround(float[] layer, int cx, int cy){
+        float most = 0f;
+        for(int y = Math.max(0, cy - 1); y <= Math.min(height - 1, cy + 1); y++){
+            for(int x = Math.max(0, cx - 1); x <= Math.min(width - 1, cx + 1); x++){
+                most = Math.max(most, layer[x + y * width]);
+            }
+        }
+        return most;
+    }
+
+    /** Там, где mask > 0, сглаженный слой бросает память и равен нынешнему. */
+    public static void settle(float[] smooth, float[] raw, float[] mask){
+        for(int i = 0; i < smooth.length; i++){
+            if(mask[i] > 0f) smooth[i] = raw[i];
+        }
     }
 
     public int cellX(float worldX){

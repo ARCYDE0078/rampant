@@ -16,7 +16,7 @@ public enum Tactic{
     transport(1200, true),
     pincers(1400, true),
     spread(1500, true),
-    sabotage(1600, false);
+    sabotage(1600, true);
 
     public final int threshold;
     public final boolean ready;

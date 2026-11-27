@@ -80,7 +80,8 @@ public class Hud{
         }
 
         if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)
-            || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)) appendSquads();
+            || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)
+            || brain.uses(Tactic.sabotage)) appendSquads();
         if(brain.uses(Tactic.transport)) appendCarriers();
 
         text.append(Core.bundle.get("rampant.hud.perf"));
@@ -118,6 +119,19 @@ public class Hud{
         }
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
         if(brain.uses(Tactic.pincers)) appendPincers();
+        if(brain.uses(Tactic.sabotage)) appendRaids();
+    }
+
+    private void appendRaids(){
+        int raids = 0, raiders = 0, targets = 0, marks = 0;
+        for(Raids.Plan plan : brain.squads.raids.plans()){
+            if(!plan.active()) continue;
+            raids++;
+            raiders += plan.squad().size();
+            targets += plan.targets().size;
+        }
+        for(Intel intel : brain.intels) marks += intel.raids.marks.size;
+        text.append(Core.bundle.format("rampant.hud.raids", raids, raiders, targets, marks)).append('\n');
     }
 
     private void appendPincers(){

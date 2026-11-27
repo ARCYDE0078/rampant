@@ -36,6 +36,7 @@ public class Squads{
     private final Supports supports = new Supports();
     private final Refuges refuges = new Refuges();
     public final Pincers pincers;
+    public final Raids raids;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -45,6 +46,7 @@ public class Squads{
     public Squads(Brain brain){
         this.brain = brain;
         pincers = new Pincers(brain);
+        raids = new Raids(brain);
     }
 
     /** Новая карта. */
@@ -56,6 +58,7 @@ public class Squads{
 
     private void release(){
         pincers.reset();
+        raids.reset();
         for(int i = 0; i < list.size; i++){
             Seq<Member> members = list.get(i).members;
             for(int j = 0; j < members.size; j++) forget(members.get(j));
@@ -77,7 +80,8 @@ public class Squads{
     public void update(float delta){
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
-            && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)){
+            && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
+            && !brain.uses(Tactic.sabotage)){
             if(list.size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -98,6 +102,7 @@ public class Squads{
             measure(squad);
         }
         pincers.update(this, list, now);
+        raids.update(this, list, now);
         for(int i = 0; i < list.size; i++) formUp(list.get(i));
         refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
@@ -351,8 +356,9 @@ public class Squads{
         }
 
         boolean answering = brain.uses(Tactic.callBreach);
-        //заходящие в обход к проломам не сворачивают: это увело бы их обратно на ту же сторону
-        squad.rush = answering && !squad.flying() && squad.role != Squad.Role.flank ? breachFor(squad) : null;
+        //заходящие в обход и налётчики к проломам не сворачивают: их увело бы от собственной задачи
+        squad.rush = answering && !squad.flying() && squad.role != Squad.Role.flank && squad.role != Squad.Role.raid
+            ? breachFor(squad) : null;
 
         if(squad.state == Squad.State.gather){
             if(!brain.uses(Tactic.rally)){

@@ -100,8 +100,16 @@ public final class Pincers{
 
         for(int i = 0; i < list.size; i++){
             Squad squad = list.get(i);
-            if(candidate(squad, now) && planOf(squad.team) == null) consider(squad, now);
+            if(candidate(squad, now) && planOf(squad.team) == null && !squads.raids.busy(squad)) consider(squad, now);
         }
+    }
+
+    /** Выбран ли отряд под клещи, пусть обход ещё и считается: налётам его трогать нельзя. */
+    boolean busy(Squad squad){
+        for(int i = 0; i < plans.size; i++){
+            if(plans.get(i).flank == squad) return true;
+        }
+        return false;
     }
 
     private boolean candidate(Squad squad, float now){
@@ -286,7 +294,7 @@ public final class Pincers{
     }
 
     /** Тот, кто ближе всех к середине: сама середина может оказаться в стене. */
-    private static @Nullable Unit lead(Squad squad){
+    static @Nullable Unit lead(Squad squad){
         Unit lead = null;
         float best = Float.MAX_VALUE;
         for(int i = 0; i < squad.members.size; i++){

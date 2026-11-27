@@ -85,7 +85,7 @@ public class SquadTests{
         return unit.controller() instanceof SquadMember m ? m.member().squad() : null;
     }
 
-    private static Unit anchorOf(Unit unit){
+    static Unit anchorOf(Unit unit){
         return unit.controller() instanceof SquadMember m ? m.member().anchor() : null;
     }
 

@@ -45,6 +45,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     private @Nullable Building goal;
     /** Долетели и атакуем: цель не меняем, пока она жива и рядом. */
     private boolean engaged, routing, holding, fleeing;
+    /** Идёт ли в налёт: живёт до следующего хода, по нему же в начале тика наводится оружие. */
+    private boolean raiding;
 
     public RampantFlyingAI(Brain brain){
         this.brain = brain;
@@ -69,6 +71,11 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     @Override
     public boolean canRetreat(){
         return true;
+    }
+
+    @Override
+    public boolean canRaid(){
+        return !transport.busy() && unit.type.targetGround && KiteSteering.reach(unit) > 0f;
     }
 
     @Override
@@ -103,11 +110,12 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     public void updateMovement(){
         slot = null;
         routing = holding = fleeing = false;
+        raiding = brain.squads.raids.raiding(this, unit);
 
-        //за новую перевозку не берётся тот, чей отряд отступает или идёт до конца;
+        //за новую перевозку не берётся тот, чей отряд отступает, идёт до конца или в налёте;
         //а начатая важнее: раненый носитель сперва высаживает груз и только потом бежит
         Refuge refuge = brain.squads.retreatOf(this, unit);
-        if(transport.step(this, unit, refuge == null && !brain.squads.charging(this, unit))){
+        if(transport.step(this, unit, refuge == null && !raiding && !brain.squads.charging(this, unit))){
             if(transport.busy()) brain.squads.leave(member);
             forget();
             return;
@@ -125,6 +133,17 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
             forget();
             planTimer = 0f;
             super.updateMovement();
+            return;
+        }
+
+        if(raiding){
+            //после налёта род целей выбираем сразу, а не по старому таймеру
+            plan = null;
+            planTimer = 0f;
+            if(!followRaid()){
+                forget();
+                super.updateMovement();
+            }
             return;
         }
 
@@ -185,6 +204,57 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
             return true;
         }
 
+        fly(field, node, build);
+        return true;
+    }
+
+    /**
+     * Налёт: свою цель в пределах атаки бьём как обычно, а до тех пор летим к целям в обход зениток.
+     *
+     * @return false - дороги пока нет, пусть ведёт игра
+     */
+    private boolean followRaid(){
+        float reach = engageReach();
+        Building prey = brain.squads.raids.target(this, unit, engaged ? reach * engageSlack : reach, goal);
+        if(prey != null){
+            goal = prey;
+            target = prey;
+            engaged = true;
+            super.updateMovement();
+            return true;
+        }
+        forget();
+
+        int toughness = brain.squads.toughnessFor(this, unit);
+        slot = brain.squads.raids.slot(this, unit, 0, toughness);
+        if(slot == null) return false;
+        RouteField field = slot.field();
+        if(field != null){
+            ready = slot;
+        }else if(ready != null && slot.sameRaid(ready)){
+            field = ready.field();
+        }
+        if(field == null) return false;
+
+        int width = field.width;
+        int node = IntelGrid.cellOf(unit.x, width) + IntelGrid.cellOf(unit.y, field.height) * width;
+        int source = field.owner[node];
+        if(source < 0) return false;
+        //постройки у конца дороги может уже не быть, но само место - всё ещё там, где остальные цели
+        Building build = world.build(field.goals[source]);
+        if(valid(build)){
+            goal = build;
+            target = build;
+        }
+
+        if(waitForSquad(field, node, toughness)) return true;
+        fly(field, node, build);
+        return true;
+    }
+
+    /** Летит на несколько клеток вперёд по дороге, а в самом её конце - прямо к постройке. */
+    private void fly(RouteField field, int node, @Nullable Building end){
+        int width = field.width;
         boolean arrived = false;
         for(int i = 0; i < lookAhead; i++){
             int next = field.next(node % width, node / width);
@@ -196,15 +266,15 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         }
 
         unloadPayloads();
-        float x = arrived ? build.x : IntelGrid.center(node % width);
-        float y = arrived ? build.y : IntelGrid.center(node / width);
+        boolean direct = arrived && end != null;
+        float x = direct ? end.x : IntelGrid.center(node % width);
+        float y = direct ? end.y : IntelGrid.center(node / width);
         move.set(x - unit.x, y - unit.y).setLength(prefSpeed());
         //смотрим туда, куда ведёт дорога: отворот от соседей не должен крутить корпус
         unit.lookAt(move.angle());
         SpreadSteering.apply(brain, unit, move);
         unit.movePref(move);
         routing = true;
-        return true;
     }
 
     /** Огонь впереди, а отряд ещё не собрался - зависаем у точки сбора. */
@@ -225,7 +295,7 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
 
         Squad squad = member.squad();
         moveTo(rally.set(squad.rallyX(), squad.rallyY()), loiterRadius);
-        unit.lookAt(unit.angleTo(goal));
+        if(goal != null) unit.lookAt(unit.angleTo(goal));
         routing = holding = true;
         return true;
     }
@@ -262,8 +332,12 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     }
 
     private float engageRadius(Building build){
-        return Math.max(Math.max(unit.type.range * 1.2f, unit.type.circleTargetRadius * 2f + 40f), 80f)
-            + build.block.size * tilesize / 2f;
+        return engageReach() + build.block.size * tilesize / 2f;
+    }
+
+    /** С какого расстояния до края постройки начинается обычная атака игры. */
+    private float engageReach(){
+        return Math.max(Math.max(unit.type.range * 1.2f, unit.type.circleTargetRadius * 2f + 40f), 80f);
     }
 
     private boolean valid(Building build){
@@ -282,5 +356,13 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         Teamc nearestCore = targetFlag(x, y, core, true);
         if(nearestCore != null && Mathf.within(x, y, nearestCore.getX(), nearestCore.getY(), range)) return nearestCore;
         return goal;
+    }
+
+    @Override
+    public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
+        //налётчик не отвлекается на то, что подвернулось ближе его цели
+        if(raiding && engaged && ground && valid(goal)
+            && Mathf.within(x, y, goal.x, goal.y, range + goal.block.size * tilesize / 2f)) return goal;
+        return super.findTarget(x, y, range, air, ground);
     }
 }

@@ -50,9 +50,12 @@ final class GroundSteering{
      */
     @Nullable RouteField field(Unit unit, int toughness){
         int costType = unit.type.flowfieldPathType;
-        //основные силы клещей идут не общей дорогой, а своей, в обход
-        slot = unit.controller() instanceof SquadMember member
-            ? brain.squads.pincers.slot(member, unit, costType, toughness) : null;
+        //основные силы клещей идут не общей дорогой, а своей, в обход; налётчики - к своим целям
+        slot = null;
+        if(unit.controller() instanceof SquadMember member){
+            slot = brain.squads.pincers.slot(member, unit, costType, toughness);
+            if(slot == null) slot = brain.squads.raids.slot(member, unit, costType, toughness);
+        }
         if(slot == null) slot = brain.routes.ground(unit.team, costType, toughness);
         RouteField field = slot.field();
         if(field != null){
