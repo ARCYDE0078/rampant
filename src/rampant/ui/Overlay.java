@@ -1,0 +1,90 @@
+package rampant.ui;
+
+import arc.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
+import arc.math.*;
+import mindustry.graphics.*;
+import rampant.*;
+import rampant.intel.*;
+
+import static mindustry.Vars.*;
+
+/** Тепловая карта того, что видит ИИ. Только для отладки и любопытства. */
+public class Overlay{
+    public static final String setHeatmap = "rampant-heatmap";
+    public static final int off = 0, ground = 1, air = 2, mobile = 3, value = 4, deaths = 5, modes = 6;
+
+    private static final Color unseenColor = Color.valueOf("8a8a8a");
+
+    private final Brain brain;
+
+    public Overlay(Brain brain){
+        this.brain = brain;
+    }
+
+    public static int mode(){
+        return Core.settings.getInt(setHeatmap, off);
+    }
+
+    public static void cycle(){
+        int next = (mode() + 1) % modes;
+        Core.settings.put(setHeatmap, next);
+        if(ui != null) ui.showInfoToast(Core.bundle.get("rampant.heatmap." + next), 2f);
+    }
+
+    public void draw(){
+        int mode = mode();
+        if(mode <= off || mode >= modes || !brain.active()) return;
+        Intel intel = brain.intel(state.rules.waveTeam);
+        if(intel == null) intel = brain.intels.size > 0 ? brain.intels.first() : null;
+        if(intel == null) return;
+
+        IntelGrid grid = intel.grid;
+        float half = IntelGrid.cellSize / 2f;
+        float camX = Core.camera.position.x, camY = Core.camera.position.y;
+        float halfW = Core.camera.width / 2f + IntelGrid.cellSize, halfH = Core.camera.height / 2f + IntelGrid.cellSize;
+        int x0 = grid.cellX(camX - halfW), x1 = grid.cellX(camX + halfW);
+        int y0 = grid.cellY(camY - halfH), y1 = grid.cellY(camY + halfH);
+
+        //значение, при котором клетка закрашивается в полную силу: шкала постоянная, чтобы цвета можно было сравнивать
+        float full = mode == value ? 100f : mode == deaths ? 12f : 600f;
+        float logFull = (float)Math.log1p(full);
+        Color color = mode == ground ? Color.scarlet : mode == air ? Color.sky
+            : mode == mobile ? Color.orange : mode == value ? Color.gold : Color.violet;
+
+        Draw.z(Layer.overlayUI - 1f);
+        for(int cy = y0; cy <= y1; cy++){
+            for(int cx = x0; cx <= x1; cx++){
+                int i = cx + cy * grid.width;
+                float v;
+                switch(mode){
+                    case ground: v = grid.ground[i]; break;
+                    case air: v = grid.air[i]; break;
+                    case mobile: v = Math.max(grid.mobileGround[i], grid.mobileAir[i]); break;
+                    case value: v = grid.value[i]; break;
+                    default: v = grid.deaths[i];
+                }
+                if(v <= 0f) continue;
+                float strength = Mathf.clamp((float)Math.log1p(v) / logFull);
+                Draw.color(color, 0.08f + 0.5f * strength);
+                Fill.rect(IntelGrid.center(cx), IntelGrid.center(cy), half * 2f - 1f, half * 2f - 1f);
+            }
+        }
+
+        if(mode == ground || mode == air) drawTurretMarks(intel, camX, camY, halfW, halfH);
+        Draw.reset();
+    }
+
+    /** Белое кольцо - ИИ эту турель видел, серое перечёркнутое - ещё нет. */
+    private void drawTurretMarks(Intel intel, float camX, float camY, float halfW, float halfH){
+        Lines.stroke(1.5f);
+        for(int i = 0; i < intel.turrets.size; i++){
+            TurretInfo t = intel.turrets.get(i);
+            if(Math.abs(t.x - camX) > halfW || Math.abs(t.y - camY) > halfH) continue;
+            Draw.color(t.seen ? Color.white : unseenColor);
+            Lines.circle(t.x, t.y, 5f);
+            if(!t.seen) Lines.line(t.x - 4f, t.y - 4f, t.x + 4f, t.y + 4f);
+        }
+    }
+}

@@ -1,0 +1,10 @@
+displayName: "RAMPANT"
+name: "rampant"
+author: "ARCYDE"
+main: "rampant.RampantMod"
+description: "Умный и учащийся ИИ врагов. Smarter enemy AI that learns as the game goes on."
+version: 0.1
+minGameVersion: 160
+java: true
+// Своего контента нет, поведение считает только хост: остальным игрокам мод не обязателен.
+hidden: true

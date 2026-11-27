@@ -1,0 +1,239 @@
+package rampant.intel;
+
+import arc.struct.*;
+import mindustry.game.*;
+import mindustry.game.Teams.*;
+import mindustry.gen.*;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.defense.turrets.*;
+import mindustry.world.blocks.units.*;
+import mindustry.world.meta.*;
+
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+/** Что одна команда ИИ знает о противнике. */
+public class Intel{
+    /** Запас к дальности: юнит с краю клетки уже под огнём, даже если центр клетки - нет. */
+    public static final float rangeMargin = 12f;
+    /** С какого расстояния сверх дальности турель считается замеченной. */
+    public static final float sightMargin = 80f;
+    /** За сколько тиков память о потерях ослабевает вдвое. */
+    public static final float deathHalfLife = 60f * 60f;
+    private static final float deathRadius = 48f;
+
+    public final Team team;
+    public final IntelGrid grid;
+
+    /** Турели противника с последнего обхода. */
+    public final Seq<TurretInfo> turrets = new Seq<>(false);
+    private final Seq<TurretInfo> pool = new Seq<>(false);
+    /** Замеченные турели: позиция -> id блока. Если на том же месте построили другую, она снова неизвестна. */
+    private final IntIntMap seen = new IntIntMap();
+    private final IntSeq blockIds = new IntSeq();
+
+    /** Ценность по id блока; NaN - ещё не считали. */
+    private float[] valueCache;
+    private float[] unitX = new float[64], unitY = new float[64];
+
+    public Intel(Team team, int tilesWide, int tilesHigh){
+        this.team = team;
+        grid = new IntelGrid(tilesWide, tilesHigh);
+    }
+
+    /** Обходит турели противника, отмечает замеченные и перерисовывает слои угрозы. */
+    public void updateThreat(boolean recon){
+        scanTurrets();
+        updateSeen();
+        rasterize(recon);
+    }
+
+    private void scanTurrets(){
+        pool.addAll(turrets);
+        turrets.clear();
+        blockIds.clear();
+
+        Seq<Building> found = indexer.getEnemy(team, BlockFlag.turret);
+        for(int i = 0; i < found.size; i++){
+            Building build = found.get(i);
+            if(!(build instanceof BaseTurret.BaseTurretBuild turret) || !build.isValid()) continue;
+
+            boolean hitsGround, hitsAir;
+            if(build.block instanceof Turret type){
+                hitsGround = type.targetGround;
+                hitsAir = type.targetAir;
+            }else if(build.block instanceof TractorBeamTurret type){
+                hitsGround = type.targetGround;
+                hitsAir = type.targetAir;
+            }else{
+                //строительные турели и ПВО по снарядам юнитов не бьют
+                continue;
+            }
+
+            float dps = dpsOf(turret);
+            if(!(dps > 0f)) dps = 0f;
+
+            TurretInfo info = pool.size > 0 ? pool.pop() : new TurretInfo();
+            info.pos = build.pos();
+            info.x = build.x;
+            info.y = build.y;
+            info.range = turret.range();
+            info.minRange = build instanceof Turret.TurretBuild tb ? tb.minRange() : 0f;
+            info.dpsGround = hitsGround ? dps : 0f;
+            info.dpsAir = hitsAir ? dps : 0f;
+            info.seen = seen.get(info.pos, -1) == build.block.id;
+            turrets.add(info);
+            blockIds.add(build.block.id);
+        }
+    }
+
+    /** Урон в секунду, который турель способна выдать прямо сейчас; без патронов или питания - 0. */
+    private static float dpsOf(BaseTurret.BaseTurretBuild turret){
+        //без питания, обязательной жидкости или выключенная процессором турель не опасна;
+        //оценка игры у непрерывных турелей это не учитывает
+        if(turret.potentialEfficiency <= 0f) return 0f;
+        //лазерная турель (мелтдаун) перезаряжается только охлаждением, о чём оценка игры не знает:
+        //сухая опасна, лишь пока идёт луч или остался готовый заряд
+        if(turret instanceof LaserTurret.LaserTurretBuild laser && ((LaserTurret)laser.block).coolant != null
+            && laser.bullets.isEmpty() && laser.reloadCounter > 0f && laser.liquids.currentAmount() <= 0.001f){
+            return 0f;
+        }
+        //у притягивающего луча (параллакс) оценка игры равна 0, пока ему некого держать, а КПД обнуляется
+        //вместе с потреблением. Нам нужна угроза «если подлететь», поэтому берём возможный КПД
+        if(turret instanceof TractorBeamTurret.TractorBeamBuild beam){
+            return ((TractorBeamTurret)beam.block).damage * 60f * beam.potentialEfficiency
+                * beam.coolantMultiplier * beam.timeScale();
+        }
+        //для остальных игра сама учитывает патроны, питание, жидкости и ускорение
+        return turret.estimateDps();
+    }
+
+    /** Турель замечена, если рядом оказался свой юнит или она по нему целится. */
+    private void updateSeen(){
+        int count = 0;
+        var units = Groups.unit;
+        for(int i = 0; i < units.size(); i++){
+            Unit unit = units.index(i);
+            if(unit.team != team) continue;
+            if(count == unitX.length){
+                unitX = Arrays.copyOf(unitX, count * 2);
+                unitY = Arrays.copyOf(unitY, count * 2);
+            }
+            unitX[count] = unit.x;
+            unitY[count] = unit.y;
+            count++;
+        }
+
+        for(int i = 0; i < turrets.size; i++){
+            TurretInfo info = turrets.get(i);
+            if(info.seen) continue;
+
+            boolean spotted = world.build(info.pos) instanceof Turret.TurretBuild tb
+                && tb.target instanceof Unit target && target.team == team;
+
+            float reach = info.range + sightMargin, reach2 = reach * reach;
+            for(int u = 0; u < count && !spotted; u++){
+                float dx = unitX[u] - info.x, dy = unitY[u] - info.y;
+                spotted = dx * dx + dy * dy <= reach2;
+            }
+
+            if(spotted){
+                info.seen = true;
+                seen.put(info.pos, blockIds.get(i));
+            }
+        }
+    }
+
+    private void rasterize(boolean recon){
+        IntelGrid.clear(grid.ground);
+        IntelGrid.clear(grid.air);
+
+        for(int i = 0; i < turrets.size; i++){
+            TurretInfo t = turrets.get(i);
+            if(recon && !t.seen) continue;
+            float radius = t.range + rangeMargin;
+            float minRadius = Math.max(0f, t.minRange - rangeMargin);
+            if(t.dpsGround > 0f) grid.addDisc(grid.ground, t.x, t.y, radius, minRadius, t.dpsGround);
+            if(t.dpsAir > 0f) grid.addDisc(grid.air, t.x, t.y, radius, minRadius, t.dpsAir);
+        }
+    }
+
+    /** Вооружённые юниты противника: от них отступают и их обходят, но они быстро перемещаются. */
+    public void updateMobile(){
+        IntelGrid.clear(grid.mobileGround);
+        IntelGrid.clear(grid.mobileAir);
+
+        var units = Groups.unit;
+        for(int i = 0; i < units.size(); i++){
+            Unit unit = units.index(i);
+            if(unit.team == team || unit.team == Team.derelict) continue;
+
+            UnitType type = unit.type;
+            float dps = type.estimateDps();
+            if(!(dps > 0f) || !(type.maxRange > 0f)) continue;
+
+            float radius = type.maxRange + rangeMargin;
+            if(type.targetGround) grid.addDisc(grid.mobileGround, unit.x, unit.y, radius, 0f, dps);
+            if(type.targetAir) grid.addDisc(grid.mobileAir, unit.x, unit.y, radius, 0f, dps);
+        }
+    }
+
+    public void updateValue(){
+        IntelGrid.clear(grid.value);
+
+        Seq<TeamData> present = state.teams.present;
+        for(int i = 0; i < present.size; i++){
+            TeamData data = present.get(i);
+            if(data.team == team || data.team == Team.derelict) continue;
+
+            Seq<Building> buildings = data.buildings;
+            for(int j = 0; j < buildings.size; j++){
+                Building build = buildings.get(j);
+                float v = valueOf(build.block);
+                if(v > 0f) grid.value[grid.index(build.x, build.y)] += v;
+            }
+        }
+    }
+
+    public float valueOf(Block block){
+        if(valueCache == null || valueCache.length <= block.id){
+            valueCache = new float[Math.max(content.blocks().size, block.id + 1)];
+            Arrays.fill(valueCache, Float.NaN);
+        }
+        float cached = valueCache[block.id];
+        if(Float.isNaN(cached)) cached = valueCache[block.id] = computeValue(block);
+        return cached;
+    }
+
+    private static float computeValue(Block block){
+        if(block.flags.contains(BlockFlag.core)) return 100f;
+        if(block.flags.contains(BlockFlag.reactor)) return 12f;
+        if(block instanceof UnitBlock || block instanceof UnitAssembler) return 8f;
+        if(block.flags.contains(BlockFlag.generator)) return 6f;
+        if(block.flags.contains(BlockFlag.factory) || block.flags.contains(BlockFlag.launchPad)) return 5f;
+        if(block.flags.contains(BlockFlag.turret) || block.flags.contains(BlockFlag.storage)) return 4f;
+        if(block.flags.contains(BlockFlag.drill) || block.flags.contains(BlockFlag.battery)
+            || block.flags.contains(BlockFlag.repair)) return 3f;
+        return 0f;
+    }
+
+    /** Свой юнит погиб - запоминаем место; крупные потери помнятся сильнее. */
+    public void unitLost(Unit unit){
+        float weight = 1f + (float)Math.sqrt(Math.max(0f, unit.maxHealth)) / 20f;
+        grid.addDisc(grid.deaths, unit.x, unit.y, deathRadius, 0f, weight);
+    }
+
+    public void fadeDeaths(float ticks){
+        IntelGrid.decay(grid.deaths, (float)Math.pow(0.5, ticks / deathHalfLife));
+    }
+
+    public int seenCount(){
+        int n = 0;
+        for(int i = 0; i < turrets.size; i++){
+            if(turrets.get(i).seen) n++;
+        }
+        return n;
+    }
+}

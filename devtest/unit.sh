@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Юнит-тесты частей на чистой Java (без движка).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+JDK="${JDK:-$HOME/.local/jdk/jdk-17.0.20+8}"
+OUT=build/unit
+rm -rf "$OUT" && mkdir -p "$OUT"
+# только то, что не зависит от движка: если сюда попадёт импорт arc/mindustry, компиляция упадёт
+"$JDK/bin/javac" -encoding utf-8 -d "$OUT" src/rampant/logic/Learning.java src/rampant/logic/AttemptMode.java \
+    src/rampant/logic/Tactic.java src/rampant/intel/IntelGrid.java devtest/unit/*.java
+"$JDK/bin/java" -cp "$OUT" UnitTests

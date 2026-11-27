@@ -1,0 +1,48 @@
+package rampant;
+
+import arc.*;
+import arc.input.*;
+import mindustry.game.EventType.*;
+import mindustry.mod.*;
+import rampant.ui.*;
+
+import static mindustry.Vars.*;
+
+public class RampantMod extends Mod{
+    public final Brain brain = new Brain();
+    private final Overlay overlay = new Overlay(brain);
+    private final Hud hud = new Hud(brain);
+    private KeyBind heatmapKey;
+
+    public RampantMod(){
+        Events.on(WorldLoadEvent.class, e -> brain.reset());
+        Events.on(ResetEvent.class, e -> brain.reset());
+        //игра уже увеличила счётчик попыток и применила правила сектора
+        Events.on(SectorLaunchEvent.class, e -> {
+            if(brain.enabled() && !net.client()) brain.experience.onSectorLaunch(e.sector);
+        });
+        Events.on(WaveEvent.class, e -> brain.onWave());
+        Events.on(UnitDestroyEvent.class, e -> brain.onUnitDestroyed(e.unit));
+        Events.run(Trigger.update, brain::update);
+
+        Events.on(ClientLoadEvent.class, e -> {
+            SettingsUi.build();
+            hud.build();
+            Events.run(Trigger.draw, overlay::draw);
+            Events.run(Trigger.update, this::pollKeys);
+        });
+    }
+
+    @Override
+    public void init(){
+        if(headless) return;
+        //без клавиши по умолчанию, чтобы ни с чем не столкнуться; назначается в настройках управления.
+        //Приведение к KeybindValue нужно: в форках бывают лишние перегрузки add(String, KeyCode, ...)
+        heatmapKey = KeyBind.add("rampant-heatmap", (KeyBind.KeybindValue)KeyCode.unset, "rampant");
+    }
+
+    private void pollKeys(){
+        if(heatmapKey == null || !state.isGame() || Core.scene.hasField() || Core.scene.hasDialog()) return;
+        if(Core.input.keyTap(heatmapKey)) Overlay.cycle();
+    }
+}

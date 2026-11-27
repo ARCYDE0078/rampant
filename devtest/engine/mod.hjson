@@ -1,0 +1,7 @@
+name: "rampant-engine-test"
+displayName: "RAMPANT engine test"
+author: "ARCYDE"
+main: "enginetest.RampantEngineTest"
+version: 1
+minGameVersion: 160
+java: true

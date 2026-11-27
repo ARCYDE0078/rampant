@@ -1,0 +1,43 @@
+package enginetest;
+
+import arc.*;
+import arc.util.*;
+import mindustry.game.EventType.*;
+import rampant.*;
+
+/**
+ * Стенд на НАСТОЯЩЕМ движке (headless-сервер): мод подключается как есть, карты строятся кодом,
+ * логика крутится вручную по одному тику. Запуск: devtest/engine.sh [имя набора...]
+ */
+public class RampantEngineTest extends mindustry.mod.Mod{
+    public RampantEngineTest(){
+        RampantMod mod = new RampantMod();
+        Events.on(ServerLoadEvent.class, e -> {
+            Rig rig = new Rig(mod);
+            try{
+                Time.setDeltaProvider(() -> 1f);
+                String only = System.getProperty("rampant.suite", "");
+                if(runs(only, "intel")) suite("слои разведки", () -> new IntelTests(rig).run(), rig);
+                if(runs(only, "xp")) suite("опыт ИИ", () -> new ExperienceTests(rig).run(), rig);
+                if(runs(only, "perf")) suite("скорость", () -> new PerfTests(rig).run(), rig);
+            }finally{
+                Log.info("[RAMPANTTEST] ИТОГ: @ прошло, @ упало", rig.passed, rig.failed);
+                Core.app.exit();
+            }
+        });
+    }
+
+    private static boolean runs(String only, String name){
+        return only.isEmpty() || (" " + only + " ").contains(" " + name + " ");
+    }
+
+    private static void suite(String name, Runnable body, Rig rig){
+        Log.info("[RAMPANTTEST] ===== @", name);
+        try{
+            body.run();
+        }catch(Throwable t){
+            Log.err("[RAMPANTTEST] набор оборвался", t);
+            rig.failed++;
+        }
+    }
+}
