@@ -87,6 +87,16 @@ public final class FieldSolver{
      * @return номер соседней клетки; номер самой клетки, если идти некуда; -1, если отсюда цели не достичь
      */
     public static int next(int width, int height, boolean[] pass, int[] dist, int x, int y, int[] avoid, int avoidId){
+        return next(width, height, pass, null, dist, x, y, avoid, avoidId);
+    }
+
+    /**
+     * То же, но с глубиной на карте.
+     *
+     * @param hazard проходимые, но гиблые клетки (глубокая вода) или null
+     */
+    public static int next(int width, int height, boolean[] pass, boolean[] hazard, int[] dist, int x, int y,
+                           int[] avoid, int avoidId){
         if(x < 0 || y < 0 || x >= width || y >= height) return -1;
         int current = x + y * width;
         int value = dist[current];
@@ -102,7 +112,13 @@ public final class FieldSolver{
             if(d >= value || d >= bestValue) continue;
             if(avoid != null && avoid[n] > Integer.MAX_VALUE - avoidId) continue;
             if(pass != null && !pass[n]) continue;
-            if(pass != null && (k & 1) != 0 && (!pass[nx + y * width] || !pass[x + ny * width])) continue;
+            if(pass != null && (k & 1) != 0){
+                if(!pass[nx + y * width] || !pass[x + ny * width]) continue;
+                //мимо глубины наискосок не ходим: юнит с края клетки задел бы воду. Игра такой угол
+                //не запрещает, но тупика тут не будет - наземное поле считается по прямым соседям
+                if(hazard != null && !hazard[current] && !hazard[n]
+                    && (hazard[nx + y * width] || hazard[x + ny * width])) continue;
+            }
 
             best = n;
             bestValue = d;
@@ -119,7 +135,7 @@ public final class FieldSolver{
      * @param path   если не null - сюда пишется сама дорога
      * @return длина записанной в path дороги
      */
-    public static int trace(int width, int height, boolean[] pass, int[] dist, int start,
+    public static int trace(int width, int height, boolean[] pass, boolean[] hazard, int[] dist, int start,
                             boolean[] walked, boolean[] corridor, int radius, int[] path){
         if(start < 0 || start >= width * height) return 0;
         int node = start, count = 0;
@@ -138,7 +154,7 @@ public final class FieldSolver{
             }
 
             if(dist[node] == 0) break;
-            int next = next(width, height, pass, dist, x, y, null, 0);
+            int next = next(width, height, pass, hazard, dist, x, y, null, 0);
             if(next < 0 || next == node) break;
             node = next;
         }

@@ -30,6 +30,7 @@ public class UnitTests{
         smoothing();
         builder();
         hysteresis();
+        shore();
         naval();
     }
 
@@ -268,6 +269,20 @@ public class UnitTests{
             if(node % w == 10) return node / w <= 2;
         }
         throw new IllegalStateException("дорога не прошла через середину");
+    }
+
+    /** Конец насыпи: цель наискосок, а в углу между ней и юнитом глубокая вода (проходима, но дорогая). */
+    private static void shore(){
+        int w = 4, h = 3;
+        int[] base = {
+            1, 1, 6007, 6007,
+            1, 1, 1, 1,
+            -1, -1, -1, -1,
+        };
+        RouteField field = new RouteBuilder().build(input(w, h, base, new int[w * h], 0, 3 + w), null);
+        ok("мимо глубины по диагонали не ходит", field.next(2, 1) == 1 + w);
+        ok("а где воды в углу нет - ходит", field.next(1, 1) == 0);
+        ok("из самой воды выбирается как угодно, хоть наискосок", field.next(3, 0) == 2 + w);
     }
 
     /** Корабли: ядро на суше, поле строится через неё, но встать на сушу нельзя. */

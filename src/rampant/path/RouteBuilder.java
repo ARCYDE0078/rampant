@@ -14,6 +14,8 @@ public final class RouteBuilder{
     public static final int commitNumerator = 7, commitDenominator = 8;
     /** На сколько клеток в стороны от дороги распространяется скидка. */
     public static final int groundCorridor = 2, airCorridor = 1;
+    /** Игровая цена, начиная с которой клетка наземному юниту гибельна: столько игра берёт за глубину. */
+    private static final int deepCost = 6000;
     private static final int maxPaths = 48;
 
     private final FieldSolver solver = new FieldSolver();
@@ -54,6 +56,8 @@ public final class RouteBuilder{
         boolean[] keep = previous != null && previous.width == width && previous.height == height ? previous.corridor : null;
         //в воздухе (base == null) нет ни стен, ни запретных клеток
         boolean[] pass = in.base == null ? null : new boolean[length];
+        //заводится, только если такие клетки на карте есть
+        boolean[] hazard = null;
 
         for(int y = 0; y < height; y++){
             int row = y * width;
@@ -67,6 +71,11 @@ public final class RouteBuilder{
                 }
 
                 if(pass != null) pass[i] = in.passLimit <= 0 || base < in.passLimit;
+                //кораблям (passLimit) туда и так нельзя, а для них самих глубина - родная вода
+                if(pass != null && in.passLimit <= 0 && base >= deepCost){
+                    if(hazard == null) hazard = new boolean[length];
+                    hazard[i] = true;
+                }
 
                 int value = base * ThreatCost.scale + in.penalty[penaltyRow + x / in.penaltyCell];
                 if(keep != null && keep[i]) value = Math.max(1, value * commitNumerator / commitDenominator);
@@ -84,11 +93,11 @@ public final class RouteBuilder{
         for(int i = 0; i < in.startCount; i++){
             int start = in.starts[i];
             if(start < 0 || start >= length || walked[start] || dist[start] == FieldSolver.unreachable) continue;
-            int count = FieldSolver.trace(width, height, pass, dist, start, walked, corridor, in.corridorRadius, pathBuffer);
+            int count = FieldSolver.trace(width, height, pass, hazard, dist, start, walked, corridor, in.corridorRadius, pathBuffer);
             if(pathCount < maxPaths && count > 1) paths[pathCount++] = Arrays.copyOf(pathBuffer, count);
         }
 
         int[] goals = in.goals == null ? null : Arrays.copyOf(in.goals, in.sourceCount);
-        return new RouteField(width, height, dist, pass, owner, goals, corridor, Arrays.copyOf(paths, pathCount));
+        return new RouteField(width, height, dist, pass, hazard, owner, goals, corridor, Arrays.copyOf(paths, pathCount));
     }
 }
