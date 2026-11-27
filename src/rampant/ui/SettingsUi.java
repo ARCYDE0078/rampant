@@ -15,6 +15,7 @@ public final class SettingsUi{
     public static void build(){
         ui.settings.addCategory("@rampant.category", Icon.units, table -> {
             table.checkPref(Brain.setEnabled, true);
+            table.checkPref(Experience.setAllTactics, false);
             table.sliderPref(Experience.setDifficulty, Difficulty.normal.ordinal(), 0, Difficulty.values().length - 1,
                 i -> Core.bundle.get("rampant.difficulty." + i));
             table.sliderPref(Experience.setAttempts, 0, 0, AttemptMode.values().length - 1,

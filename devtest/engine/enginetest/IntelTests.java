@@ -148,10 +148,14 @@ public class IntelTests{
         Core.settings.put(Brain.setEnabled, false);
         rig.turret(Blocks.duo, 30, 150, Items.copper);
         rig.step(130);
-        rig.ok("выключенный мод не обновляет разведку", intel.turrets.size == 4, intel.turrets.size);
+        rig.ok("выключенный мод разведку не ведёт", rig.brain.intel(Team.crux) == null && intel.turrets.size == 4,
+            intel.turrets.size);
         Core.settings.put(Brain.setEnabled, true);
         rig.step(70);
-        rig.ok("включили обратно - обновляет", intel.turrets.size == 5, intel.turrets.size);
+        Intel back = rig.brain.intel(Team.crux);
+        rig.ok("включили обратно - разведка собрана заново", back != null && back.turrets.size == 5,
+            back == null ? -1 : back.turrets.size);
+        intel = back;
 
         //другая карта - другая разведка
         rig.map(120, 90);

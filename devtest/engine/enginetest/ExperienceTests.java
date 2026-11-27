@@ -48,6 +48,8 @@ public class ExperienceTests{
         Core.settings.put(Experience.setDebugXp, -1);
         rig.ok("ползунок выключен - опыт настоящий", close(xp.current(), 300f));
 
+        hardcore(xp);
+
         Rules copy = JsonIO.read(Rules.class, JsonIO.write(state.rules));
         rig.ok("опыт переживает запись правил (сохранение)", "300.0".equals(copy.tags.get(Experience.tagXp)), copy.tags.get(Experience.tagXp));
 
@@ -62,6 +64,44 @@ public class ExperienceTests{
         rig.ok("атака без волн: раньше срока опыта нет", close(xp.stored(), 300f), xp.stored());
         rig.step(120);
         rig.ok("атака без волн: за две минуты +100", close(xp.stored(), 400f), xp.stored());
+    }
+
+    /** Настройка «враг сразу знает все тактики» и выключение мода. Опыта в этот момент 300. */
+    private void hardcore(Experience xp){
+        rig.step(30);
+        rig.ok("на 300 опыта сбор отрядов ещё закрыт",
+            rig.brain.uses(Tactic.groundAvoid) && !rig.brain.uses(Tactic.rally) && !xp.unlocked(Tactic.rally));
+
+        Core.settings.put(Experience.setAllTactics, true);
+        rig.step(1);
+        rig.ok("хардкор: враг пользуется всем написанным", matchesReady(xp));
+        Core.settings.put(Experience.setDebugXp, 0);
+        rig.step(1);
+        rig.ok("хардкор сильнее отладочного ползунка", matchesReady(xp));
+        Core.settings.remove(Experience.setDebugXp);
+        rig.ok("хардкор не меняет накопленный опыт", close(xp.stored(), 300f), xp.stored());
+
+        rig.ok("разведка работает", rig.brain.intels.size > 0);
+        Core.settings.put(Brain.setEnabled, false);
+        rig.step(1);
+        boolean none = true;
+        for(Tactic tactic : Tactic.values()) none &= !rig.brain.uses(tactic);
+        rig.ok("выключатель сильнее хардкора", none);
+        rig.ok("при выключении всё насчитанное отпущено", rig.brain.intels.isEmpty()
+            && rig.brain.squads.list().isEmpty() && rig.brain.routes.slots().isEmpty());
+        Core.settings.put(Brain.setEnabled, true);
+        Core.settings.remove(Experience.setAllTactics);
+        rig.step(30);
+        rig.ok("включили обратно - разведка вернулась", rig.brain.intels.size > 0);
+        rig.ok("без хардкора враг вернулся к заслуженному",
+            rig.brain.uses(Tactic.groundAvoid) && !rig.brain.uses(Tactic.rally));
+    }
+
+    private boolean matchesReady(Experience xp){
+        for(Tactic tactic : Tactic.values()){
+            if(rig.brain.uses(tactic) != tactic.ready || xp.unlocked(tactic) != tactic.ready) return false;
+        }
+        return true;
     }
 
     private void campaign(){

@@ -22,6 +22,8 @@ public class Experience{
     public static final String setDebugXp = "rampant-debug-xp";
     public static final String setDifficulty = "rampant-difficulty";
     public static final String setAttempts = "rampant-attempts-mode";
+    /** Хардкор: враг с первой волны знает все тактики. */
+    public static final String setAllTactics = "rampant-all-tactics";
 
     public static final float perWave = 100f;
     /** В режиме атаки без волн столько тиков заменяют одну волну. */
@@ -51,8 +53,16 @@ public class Experience{
         return debug >= 0 ? debug * 100f : stored();
     }
 
+    /**
+     * Хардкор не трогает сам опыт: он копится и запоминается как обычно, поэтому после выключения
+     * настройки враг оказывается ровно там, до чего дорос.
+     */
+    public boolean allTactics(){
+        return Core.settings.getBool(setAllTactics, false);
+    }
+
     public boolean unlocked(Tactic tactic){
-        return tactic.unlockedAt(current());
+        return tactic.unlockedAt(current(), allTactics());
     }
 
     public int difficultyOrdinal(){
@@ -113,8 +123,10 @@ public class Experience{
         remember(after);
         float shownAfter = current();
 
+        boolean all = allTactics();
         for(Tactic tactic : Tactic.values()){
-            if(tactic.crossed(shownBefore, shownAfter)){
+            //в хардкоре всё уже открыто - «враг научился» было бы неправдой
+            if(!all && tactic.crossed(shownBefore, shownAfter)){
                 announce("rampant.unlock." + tactic.name());
             }
         }

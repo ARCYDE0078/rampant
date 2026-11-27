@@ -27,7 +27,12 @@ public enum Tactic{
     }
 
     public boolean unlockedAt(float xp){
-        return ready && xp >= threshold;
+        return unlockedAt(xp, false);
+    }
+
+    /** @param all хардкор: порог опыта не нужен, доступно всё написанное */
+    public boolean unlockedAt(float xp, boolean all){
+        return ready && (all || xp >= threshold);
     }
 
     /** Порог пройден именно этим приростом опыта - повод один раз предупредить игрока. */

@@ -390,6 +390,13 @@ public class UnitTests{
             if(t.crossed(at, at + 100f) || t.crossed(0f, at - 1f)) consistent = false;
         }
         ok("тактика открывается ровно на пороге, и только готовая", consistent);
+
+        boolean hardcore = true;
+        for(Tactic t : Tactic.values()){
+            if(t.unlockedAt(0f, true) != t.ready || t.unlockedAt(0f, false)) hardcore = false;
+            if(t.unlockedAt(t.threshold, false) != t.unlockedAt(t.threshold)) hardcore = false;
+        }
+        ok("хардкор открывает все готовые тактики без опыта, неготовые - нет", hardcore);
     }
 
     static void ok(String name, boolean value){

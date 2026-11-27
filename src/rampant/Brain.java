@@ -44,6 +44,8 @@ public class Brain{
     private final boolean[] unlocked = new boolean[tactics.length];
     private float timer, takeoverTimer;
     private int phase, cycle;
+    /** Был ли мод включён на прошлом кадре: выключение - повод один раз всё отпустить. */
+    private boolean wasEnabled = true;
 
     public Brain(){
         //вокруг своих проломов враг боится огня меньше, и общая дорога сворачивает туда
@@ -65,17 +67,22 @@ public class Brain{
         return team != Team.derelict && team.isAI() && !team.rules().rtsAi;
     }
 
-    /** Вызывается при загрузке любой карты. */
-    public void reset(){
+    /** Забыть всё насчитанное о поле боя: отряды, дороги, разведку. Опыт остаётся. */
+    private void release(){
         intels.clear();
-        experience.reset();
-        perf.reset();
         routes.reset();
         squads.reset();
-        Arrays.fill(unlocked, false);
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
+    }
+
+    /** Вызывается при загрузке любой карты. */
+    public void reset(){
+        release();
+        experience.reset();
+        perf.reset();
+        Arrays.fill(unlocked, false);
     }
 
     public @Nullable Intel intel(Team team){
@@ -93,13 +100,17 @@ public class Brain{
     private void refreshUnlocked(){
         boolean on = active();
         float xp = on ? experience.current() : 0f;
-        for(int i = 0; i < tactics.length; i++) unlocked[i] = on && tactics[i].unlockedAt(xp);
+        boolean all = on && experience.allTactics();
+        for(int i = 0; i < tactics.length; i++) unlocked[i] = on && tactics[i].unlockedAt(xp, all);
     }
 
     /** Раз в кадр, до обновления юнитов. */
     public void update(){
         //выше проверки паузы и выключения: выключенный мод обязан сразу вернуть юнитам обычное поведение
         refreshUnlocked();
+        boolean enabled = enabled();
+        if(wasEnabled && !enabled) release();
+        wasEnabled = enabled;
         if(!active() || state.isPaused() || state.gameOver) return;
 
         experience.tick(Time.delta);
