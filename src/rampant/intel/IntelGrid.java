@@ -16,6 +16,8 @@ public class IntelGrid{
 
     /** Урон в секунду турелей по наземным и по воздушным целям в клетке. */
     public final float[] ground, air;
+    /** Самый большой радиус взрыва у заряженных турелей, достающих до клетки (с запасом на подход). */
+    public final float[] splashGround, splashAir;
     /** То же от юнитов противника: они подвижны, поэтому отдельно от турелей. */
     public final float[] mobileGround, mobileAir;
     /**
@@ -38,6 +40,8 @@ public class IntelGrid{
         length = width * height;
         ground = new float[length];
         air = new float[length];
+        splashGround = new float[length];
+        splashAir = new float[length];
         mobileGround = new float[length];
         mobileAir = new float[length];
         routeGround = new float[length];
@@ -80,6 +84,15 @@ public class IntelGrid{
      * даже если радиус меньше расстояния до её центра.
      */
     public void addDisc(float[] layer, float x, float y, float radius, float minRadius, float amount){
+        disc(layer, x, y, radius, minRadius, amount, false);
+    }
+
+    /** То же кольцо, но значения не складываются, а берётся наибольшее. */
+    public void maxDisc(float[] layer, float x, float y, float radius, float minRadius, float value){
+        disc(layer, x, y, radius, minRadius, value, true);
+    }
+
+    private void disc(float[] layer, float x, float y, float radius, float minRadius, float amount, boolean largest){
         if(radius < 0f) return;
         int x0 = Math.max(0, floor((x - radius + offset) / cellSize));
         int x1 = Math.min(width - 1, floor((x + radius + offset) / cellSize));
@@ -96,7 +109,8 @@ public class IntelGrid{
                 float d2 = dx * dx + dy * dy;
                 boolean inside = d2 <= max2 && d2 >= min2;
                 if(inside || (min2 < 0f && cx == ownX && cy == ownY)){
-                    layer[cx + cy * width] += amount;
+                    int at = cx + cy * width;
+                    layer[at] = largest ? Math.max(layer[at], amount) : layer[at] + amount;
                 }
             }
         }

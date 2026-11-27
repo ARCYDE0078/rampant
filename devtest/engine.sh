@@ -27,5 +27,5 @@ sleep 2
 kill "$(cat sleep.pid)" 2>/dev/null || true
 wait $PIPE 2>/dev/null || true
 
-grep -E "RAMPANTTEST|Exception|^\[E\]|\tat " server.out | sed 's/^\[[0-9: -]*\] //' || true
+grep -E "RAMPANTTEST|Exception|^\[E\]|^[[:space:]]+at " server.out | sed 's/^\[[0-9: -]*\] //' || true
 grep -q "RAMPANTTEST\] ИТОГ: [0-9]* прошло, 0 упало" server.out

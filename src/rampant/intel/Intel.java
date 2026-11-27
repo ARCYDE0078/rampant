@@ -1,6 +1,7 @@
 package rampant.intel;
 
 import arc.struct.*;
+import mindustry.entities.bullet.*;
 import mindustry.game.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
@@ -9,6 +10,7 @@ import mindustry.world.*;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.units.*;
 import mindustry.world.meta.*;
+import rampant.logic.*;
 
 import java.util.*;
 
@@ -89,10 +91,22 @@ public class Intel{
             info.minRange = build instanceof Turret.TurretBuild tb ? tb.minRange() : 0f;
             info.dpsGround = hitsGround ? dps : 0f;
             info.dpsAir = hitsAir ? dps : 0f;
+            info.splash = dps > 0f ? splashOf(turret) : 0f;
             info.seen = seen.get(info.pos, -1) == build.block.id;
             turrets.add(info);
             blockIds.add(build.block.id);
         }
+    }
+
+    /** Читается из боеприпаса, а не из блока: от патронов зависит, взрывается ли выстрел и насколько широко. */
+    private static float splashOf(BaseTurret.BaseTurretBuild turret){
+        if(!(turret instanceof Turret.TurretBuild build)) return 0f;
+        BulletType bullet = build.peekAmmo();
+        if(bullet == null) return 0f;
+        float splash = bullet.splashDamage > 0f ? bullet.splashDamageRadius : 0f;
+        BulletType frag = bullet.fragBullet;
+        if(frag != null && frag.splashDamage > 0f) splash = Math.max(splash, frag.splashDamageRadius);
+        return Math.max(0f, splash);
     }
 
     private static boolean hits(Block block, boolean air){
@@ -187,6 +201,8 @@ public class Intel{
     private void rasterize(boolean recon){
         IntelGrid.clear(grid.ground);
         IntelGrid.clear(grid.air);
+        IntelGrid.clear(grid.splashGround);
+        IntelGrid.clear(grid.splashAir);
 
         for(int i = 0; i < turrets.size; i++){
             TurretInfo t = turrets.get(i);
@@ -195,6 +211,12 @@ public class Intel{
             float minRadius = Math.max(0f, t.minRange - rangeMargin);
             if(t.dpsGround > 0f) grid.addDisc(grid.ground, t.x, t.y, radius, minRadius, t.dpsGround);
             if(t.dpsAir > 0f) grid.addDisc(grid.air, t.x, t.y, radius, minRadius, t.dpsAir);
+            if(!(t.splash >= SpreadRules.minSplash)) continue;
+            //расходиться начинают на подходе, пока ещё не стреляют
+            float near = radius + SpreadRules.approach;
+            float inner = Math.max(0f, minRadius - SpreadRules.approach);
+            if(t.dpsGround > 0f) grid.maxDisc(grid.splashGround, t.x, t.y, near, inner, t.splash);
+            if(t.dpsAir > 0f) grid.maxDisc(grid.splashAir, t.x, t.y, near, inner, t.splash);
         }
     }
 

@@ -199,8 +199,10 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         float x = arrived ? build.x : IntelGrid.center(node % width);
         float y = arrived ? build.y : IntelGrid.center(node / width);
         move.set(x - unit.x, y - unit.y).setLength(prefSpeed());
-        unit.movePref(move);
+        //смотрим туда, куда ведёт дорога: отворот от соседей не должен крутить корпус
         unit.lookAt(move.angle());
+        SpreadSteering.apply(brain, unit, move);
+        unit.movePref(move);
         routing = true;
         return true;
     }

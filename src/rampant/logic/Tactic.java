@@ -15,7 +15,7 @@ public enum Tactic{
     novaFlight(1000, true),
     transport(1200, true),
     pincers(1400, true),
-    spread(1500, false),
+    spread(1500, true),
     sabotage(1600, false);
 
     public final int threshold;

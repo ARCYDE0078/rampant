@@ -66,6 +66,7 @@ public class Squads{
     private static void forget(Member m){
         m.squad = null;
         m.anchor = null;
+        m.rearguard = false;
     }
 
     public Seq<Squad> list(){
@@ -76,7 +77,7 @@ public class Squads{
     public void update(float delta){
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
-            && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers)){
+            && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)){
             if(list.size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -97,6 +98,7 @@ public class Squads{
             measure(squad);
         }
         pincers.update(this, list, now);
+        for(int i = 0; i < list.size; i++) formUp(list.get(i));
         refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
         for(int i = 0; i < list.size; i++) decide(list.get(i));
@@ -274,6 +276,61 @@ public class Squads{
         squad.meanHitSize = count == 0 ? 0f : hitSize / count;
         //одни прикрывающие саппорты - живучесть остаётся прежней
         if(count > 0) squad.toughness = SquadRules.medianToughness(light, medium, heavy);
+    }
+
+    /** Раздаёт места в строю. Саппорты при опекаемых не в счёт: они и так идут у него за спиной. */
+    private void formUp(Squad squad){
+        boolean on = brain.uses(Tactic.spread) && !squad.flying();
+        for(int i = 0; i < squad.members.size; i++){
+            Member m = squad.members.get(i);
+            m.rearguard = false;
+            if(!on || m.anchor() != null) continue;
+            float range = m.unit.type.maxRange, shield = 0f;
+            for(int j = 0; j < squad.members.size; j++){
+                Member other = squad.members.get(j);
+                if(other != m && other.anchor() == null && SpreadRules.shields(other.unit.type.maxRange, range)){
+                    shield += other.unit.maxHealth;
+                }
+            }
+            m.rearguard = SpreadRules.rearguard(shield, m.unit.maxHealth);
+        }
+    }
+
+    /**
+     * С какой долей скорости этому юниту идти перед огнём. Задний ряд притормаживает, пока никто из его
+     * щитов не оказался хотя бы на два шага ближе к цели; когда щитов рядом нет вовсе, не ждёт никого.
+     */
+    public float formationPace(SquadMember owner, Unit unit, RouteField field, int tileX, int tileY){
+        Member m = owner.member();
+        Squad squad = m.squad;
+        if(squad == null || m.unit != unit || !m.rearguard || !brain.uses(Tactic.spread)
+            || squad.role == Squad.Role.decoy
+            || (squad.state != Squad.State.march && squad.state != Squad.State.assault)) return 1f;
+
+        int width = field.width;
+        int ahead = tileX + tileY * width;
+        for(int i = 0; i < 2; i++){
+            int next = field.next(ahead % width, ahead / width);
+            if(next < 0) break;
+            ahead = next;
+        }
+        int threshold = field.dist[ahead];
+        if(threshold == FieldSolver.unreachable) return 1f;
+
+        boolean waiting = false;
+        for(int i = 0; i < squad.members.size; i++){
+            Member other = squad.members.get(i);
+            if(other == m || other.anchor() != null || !other.present()
+                || !SpreadRules.shields(other.unit.type.maxRange, unit.type.maxRange)
+                || !unit.within(other.unit, SpreadRules.formationReach)) continue;
+            int x = other.unit.tileX(), y = other.unit.tileY();
+            if(x < 0 || y < 0 || x >= width || y >= field.height) continue;
+            int there = field.dist[x + y * width];
+            if(there == FieldSolver.unreachable) continue;
+            if(there <= threshold) return 1f;
+            waiting = true;
+        }
+        return waiting ? SpreadRules.slowPace : 1f;
     }
 
     private static boolean underTurrets(@Nullable Intel intel, boolean air, Unit unit){

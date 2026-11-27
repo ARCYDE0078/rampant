@@ -30,6 +30,8 @@ final class GroundSteering{
     Routes.Slot slot;
     /** Что было на последнем ходу: шли по нашему маршруту, ждали своих, бежали в пролом. */
     boolean routing, holding, rushing;
+    /** Притормозил ли на последнем ходу, пропуская вперёд свой передний ряд. */
+    boolean trailing;
     /** Последнее поле, по которому уже ходили: выручает, пока для нового ещё идёт расчёт. */
     private @Nullable Routes.Slot ready;
 
@@ -39,7 +41,7 @@ final class GroundSteering{
 
     void clear(){
         slot = null;
-        routing = holding = rushing = false;
+        routing = holding = rushing = trailing = false;
     }
 
     /**
@@ -94,14 +96,26 @@ final class GroundSteering{
         if(next < 0) return false;
         routing = true;
 
+        float pace = 1f;
         if(member != null){
-            if(waitForSquad(member, unit, field, tile, toughness)){
+            boolean rally = brain.uses(Tactic.rally), form = brain.uses(Tactic.spread);
+            boolean safeHere = true, front = false;
+            if(rally || form){
+                safeHere = !brain.squads.dangerousAt(unit.team, false, toughness, unit.x, unit.y);
+                front = firingAhead(unit, field, tile, toughness);
+            }
+            if(rally && brain.squads.hold(member, unit, safeHere, front)){
                 holding = true;
                 return true;
             }
             if(rush(ai, member, unit, field, tile)){
                 rushing = true;
                 return true;
+            }
+            //строй нужен только у огня: на пустой дороге он лишь задерживал бы
+            if(form && (front || !safeHere)){
+                pace = brain.squads.formationPace(member, unit, field, tile.x, tile.y);
+                trailing = pace < 1f;
             }
         }
 
@@ -111,14 +125,14 @@ final class GroundSteering{
         if(costType == Pathfinder.costGround && target.dangerous() && !tile.dangerous()) return true;
         if(!unit.canPass(target.x, target.y)) return true;
 
-        unit.movePref(move.trns(unit.angleTo(target.worldx(), target.worldy()), ai.prefSpeed()));
+        move.trns(unit.angleTo(target.worldx(), target.worldy()), ai.prefSpeed() * pace);
+        SpreadSteering.apply(brain, unit, move);
+        unit.movePref(move);
         return true;
     }
 
-    private boolean waitForSquad(SquadMember member, Unit unit, RouteField field, Tile tile, int toughness){
-        if(!brain.uses(Tactic.rally)) return false;
-        boolean safeHere = !brain.squads.dangerousAt(unit.team, false, toughness, unit.x, unit.y);
-
+    /** Стреляют ли прямо сейчас чуть дальше по дороге этого юнита. */
+    private boolean firingAhead(Unit unit, RouteField field, Tile tile, int toughness){
         boolean front = false;
         int width = field.width;
         int node = tile.x + tile.y * width;
@@ -129,7 +143,7 @@ final class GroundSteering{
             front = brain.squads.firingAt(unit.team, false, toughness,
                 (node % width) * tilesize, (node / width) * tilesize);
         }
-        return brain.squads.hold(member, unit, safeHere, front);
+        return front;
     }
 
     private boolean rush(AIController ai, SquadMember member, Unit unit, RouteField field, Tile tile){
@@ -143,7 +157,9 @@ final class GroundSteering{
         if(there == FieldSolver.unreachable || here == FieldSolver.unreachable || there - here > rushDetour) return false;
         if(!DirectPath.clear(unit, spot.x(), spot.y())) return false;
 
-        unit.movePref(move.trns(unit.angleTo(spot.x(), spot.y()), ai.prefSpeed()));
+        move.trns(unit.angleTo(spot.x(), spot.y()), ai.prefSpeed());
+        SpreadSteering.apply(brain, unit, move);
+        unit.movePref(move);
         return true;
     }
 }

@@ -200,6 +200,11 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         return steering.holding;
     }
 
+    /** Притормозил ли на последнем шаге, пропуская вперёд передний ряд. */
+    public boolean trailing(){
+        return steering.trailing;
+    }
+
     /** Бежал ли напрямик в пролом. */
     public boolean rushing(){
         return steering.rushing;

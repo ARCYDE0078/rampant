@@ -19,6 +19,8 @@ public final class Member{
     float anchorAt = never;
     /** Номер пролома, до которого уже добежали: дальше снова обычная дорога. */
     int rushDone;
+    /** Задний ряд строя: в отряде хватает тех, кто бьёт ближе и пойдёт впереди. */
+    boolean rearguard;
 
     public Member(SquadMember owner){
         this.owner = owner;
@@ -41,6 +43,11 @@ public final class Member{
     public @Nullable Unit anchor(){
         Unit a = anchor;
         return a != null && unit != null && a.isAdded() && !a.dead && a.team == unit.team ? a : null;
+    }
+
+    /** Место ли ему в заднем ряду (по прошлому обходу отрядов). */
+    public boolean rearguard(){
+        return rearguard;
     }
 
     public int rushDone(){
