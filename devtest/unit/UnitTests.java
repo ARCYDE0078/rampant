@@ -21,6 +21,7 @@ public class UnitTests{
         PincerUnitTests.run();
         SpreadUnitTests.run();
         RaidUnitTests.run();
+        BaitUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);
     }

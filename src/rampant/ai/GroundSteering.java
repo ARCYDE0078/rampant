@@ -32,6 +32,8 @@ final class GroundSteering{
     boolean routing, holding, rushing;
     /** Притормозил ли на последнем ходу, пропуская вперёд свой передний ряд. */
     boolean trailing;
+    /** Стоял ли на последнем ходу у края тяжёлой турели, пропуская вперёд приманки. */
+    boolean baiting;
     /** Последнее поле, по которому уже ходили: выручает, пока для нового ещё идёт расчёт. */
     private @Nullable Routes.Slot ready;
 
@@ -41,7 +43,7 @@ final class GroundSteering{
 
     void clear(){
         slot = null;
-        routing = holding = rushing = trailing = false;
+        routing = holding = rushing = trailing = baiting = false;
     }
 
     /**
@@ -113,6 +115,11 @@ final class GroundSteering{
             }
             if(rush(ai, member, unit, field, tile)){
                 rushing = true;
+                return true;
+            }
+            //застрявшим ожидание не считается, поэтому это тоже «стоим по делу»
+            if(brain.squads.baitHold(member, unit, field, tile, world.tiles.geti(next))){
+                holding = baiting = true;
                 return true;
             }
             //строй нужен только у огня: на пустой дороге он лишь задерживал бы

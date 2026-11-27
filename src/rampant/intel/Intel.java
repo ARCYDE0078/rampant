@@ -1,7 +1,9 @@
 package rampant.intel;
 
 import arc.struct.*;
+import arc.util.*;
 import mindustry.entities.bullet.*;
+import mindustry.entities.pattern.*;
 import mindustry.game.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
@@ -96,6 +98,7 @@ public class Intel{
             info.dpsGround = hitsGround ? dps : 0f;
             info.dpsAir = hitsAir ? dps : 0f;
             info.splash = dps > 0f ? splashOf(turret) : 0f;
+            info.heavy = dps > 0f ? heavyOf(turret) : 0f;
             info.seen = seen.get(info.pos, -1) == build.block.id;
             info.starving = starvingOf(turret);
             turrets.add(info);
@@ -112,6 +115,45 @@ public class Intel{
         BulletType frag = bullet.fragBullet;
         if(frag != null && frag.splashDamage > 0f) splash = Math.max(splash, frag.splashDamageRadius);
         return Math.max(0f, splash);
+    }
+
+    private static float heavyOf(BaseTurret.BaseTurretBuild turret){
+        if(!(turret instanceof Turret.TurretBuild build)) return 0f;
+        Turret type = (Turret)build.block;
+        float volley = volley(type, build.peekAmmo());
+        return BaitRules.heavy(volley, type.reload, build.range()) ? volley : 0f;
+    }
+
+    /**
+     * Урон одного залпа этим боеприпасом. У турелей с лучом (мелтдаун, непрерывные) паузы между
+     * «выстрелами» устроены иначе, их залпом не считаем.
+     */
+    public static float volley(Turret turret, @Nullable BulletType bullet){
+        if(bullet == null || turret instanceof LaserTurret || turret instanceof ContinuousTurret) return 0f;
+        float shot = 0f;
+        if(bullet.spawnUnit != null){
+            //ракета сама почти не бьёт: весь урон в том, что у неё внутри
+            for(Weapon weapon : bullet.spawnUnit.weapons){
+                shot += Math.max(0f, weapon.bullet.damage) + Math.max(0f, weapon.bullet.splashDamage);
+            }
+        }else{
+            shot = Math.max(0f, bullet.damage) + Math.max(0f, bullet.splashDamage);
+        }
+        return bullets(turret.shoot) * shot;
+    }
+
+    /**
+     * Сколько снарядов вылетает за выстрел. Считается по устройству узора: у составного (смайт) своё
+     * shots равно единице, а вызывать сам узор нельзя - некоторые тратят общий генератор случайных чисел.
+     */
+    private static int bullets(ShootPattern pattern){
+        if(pattern instanceof ShootMulti multi){
+            int branches = 0;
+            for(ShootPattern branch : multi.dest) branches += bullets(branch);
+            return bullets(multi.source) * branches;
+        }
+        //спираль пускает снаряды парами
+        return pattern instanceof ShootHelix ? pattern.shots * 2 : pattern.shots;
     }
 
     private static boolean hits(Block block, boolean air){

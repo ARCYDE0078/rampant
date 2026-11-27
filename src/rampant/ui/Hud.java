@@ -92,7 +92,7 @@ public class Hud{
     }
 
     private void appendSquads(){
-        int gathering = 0, attacking = 0, retreating = 0, charging = 0, escorting = 0, kiting = 0, flying = 0;
+        int gathering = 0, attacking = 0, retreating = 0, charging = 0, escorting = 0, kiting = 0, flying = 0, waiting = 0;
         for(Squad squad : brain.squads.list()){
             if(squad.state() == Squad.State.gather) gathering++;
             else if(squad.state() == Squad.State.assault) attacking++;
@@ -104,6 +104,7 @@ public class Hud{
                 if(unit.controller() instanceof RampantGroundAI ai){
                     if(ai.kiting()) kiting++;
                     if(ai.wantsAir() || ai.flying()) flying++;
+                    if(ai.baiting()) waiting++;
                 }
             }
         }
@@ -120,6 +121,9 @@ public class Hud{
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
         if(brain.uses(Tactic.pincers)) appendPincers();
         if(brain.uses(Tactic.sabotage)) appendRaids();
+        if(brain.uses(Tactic.bait)){
+            text.append(Core.bundle.format("rampant.hud.baits", waiting, brain.squads.baits.posts())).append('\n');
+        }
     }
 
     private void appendRaids(){

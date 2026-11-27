@@ -6,6 +6,7 @@ import mindustry.entities.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.world.*;
 import mindustry.world.meta.*;
 import rampant.*;
 import rampant.intel.*;
@@ -37,6 +38,7 @@ public class Squads{
     private final Refuges refuges = new Refuges();
     public final Pincers pincers;
     public final Raids raids;
+    public final Baits baits;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -47,6 +49,7 @@ public class Squads{
         this.brain = brain;
         pincers = new Pincers(brain);
         raids = new Raids(brain);
+        baits = new Baits(brain);
     }
 
     /** Новая карта. */
@@ -59,6 +62,7 @@ public class Squads{
     private void release(){
         pincers.reset();
         raids.reset();
+        baits.reset();
         for(int i = 0; i < list.size; i++){
             Seq<Member> members = list.get(i).members;
             for(int j = 0; j < members.size; j++) forget(members.get(j));
@@ -81,7 +85,7 @@ public class Squads{
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
             && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
-            && !brain.uses(Tactic.sabotage)){
+            && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait)){
             if(list.size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -103,6 +107,7 @@ public class Squads{
         }
         pincers.update(this, list, now);
         raids.update(this, list, now);
+        baits.update();
         for(int i = 0; i < list.size; i++) formUp(list.get(i));
         refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
@@ -336,6 +341,11 @@ public class Squads{
             waiting = true;
         }
         return waiting ? SpreadRules.slowPace : 1f;
+    }
+
+    /** Не пустить ли сперва под тяжёлую турель дешёвых: см. {@link Baits#hold}. */
+    public boolean baitHold(SquadMember owner, Unit unit, RouteField field, Tile tile, Tile next){
+        return baits.hold(owner.member(), unit, field, tile, next, now, Time.delta);
     }
 
     private static boolean underTurrets(@Nullable Intel intel, boolean air, Unit unit){

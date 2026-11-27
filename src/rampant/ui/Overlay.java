@@ -29,7 +29,8 @@ public class Overlay{
         escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
         carryColor = Color.valueOf("a98bff"), flankColor = Color.valueOf("4a7bff"),
-        decoyColor = Color.valueOf("b0ff3d"), raidColor = Color.valueOf("12d6a0");
+        decoyColor = Color.valueOf("b0ff3d"), raidColor = Color.valueOf("12d6a0"),
+        baitColor = Color.valueOf("ffc8a0");
 
     private final Brain brain;
 
@@ -152,7 +153,8 @@ public class Overlay{
      * саппортов к тем, кого они прикрывают. Красный крест - пролом, оранжевое кольцо - зов о помощи.
      * Белая линия с квадратом - куда отряд отходит, красный треугольник - идёт до конца. Розовый пунктир -
      * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает. Ромб у отряда -
-     * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт.
+     * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт. Знак паузы над юнитом -
+     * пережидает тяжёлый залп, пока вперёд идут дешёвые.
      */
     private void drawSquads(){
         for(Squad squad : brain.squads.list()){
@@ -260,6 +262,13 @@ public class Overlay{
                 Draw.color(airRouteColor, 0.9f);
                 Lines.stroke(1.5f);
                 Lines.circle(unit.x, unit.y, unit.hitSize / 2f + 4f);
+            }
+            if(ai.baiting()){
+                Draw.color(baitColor);
+                Lines.stroke(2f);
+                float bottom = unit.y + unit.hitSize / 2f + 3f;
+                Lines.line(unit.x - 2.5f, bottom, unit.x - 2.5f, bottom + 8f);
+                Lines.line(unit.x + 2.5f, bottom, unit.x + 2.5f, bottom + 8f);
             }
         }
     }

@@ -21,6 +21,8 @@ public final class Member{
     int rushDone;
     /** Задний ряд строя: в отряде хватает тех, кто бьёт ближе и пойдёт впереди. */
     boolean rearguard;
+    /** Сколько уже прождал приманок и когда ждал в последний раз. Смена отряда терпения не прибавляет. */
+    float baitWaited, baitAt = never;
 
     public Member(SquadMember owner){
         this.owner = owner;
