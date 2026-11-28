@@ -24,7 +24,10 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
     private static final BlockFlag[] randomFlags = {core, storage, generator, launchPad, factory, repair, battery, reactor, drill};
     private static final Rand random = new Rand();
-    private static final Vec2 move = new Vec2(), rally = new Vec2();
+    private static final Vec2 move = new Vec2(), rally = new Vec2(), side = new Vec2();
+    /** Куда пробовать свернуть, огибая зенитки в погоне, и на сколько вперёд смотреть. */
+    private static final float[] turns = {0f, 45f, -45f, 90f, -90f};
+    private static final float skirtAhead = 48f;
     /** В таком круге у точки сбора летающие зависают. */
     private static final float loiterRadius = 40f;
     /** Не умеющие зависать ходят по этому кругу: на сколько градусов целиться вперёд и каким ходом. */
@@ -81,6 +84,13 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     }
 
     @Override
+    public boolean canHunt(){
+        //умеющему носить наземных есть дело поважнее
+        return !transport.busy() && unit.isFlying() && unit.hasWeapons() && unit.type.speed >= HuntRules.minSpeed
+            && !(unit instanceof Payloadc && unit.type.pickupUnits && unit.type.payloadCapacity > 0f);
+    }
+
+    @Override
     public Routes.Slot routeSlot(){
         return transport.slot != null ? transport.slot : slot;
     }
@@ -120,6 +130,14 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         if(transport.step(this, unit, refuge == null && !raiding && !brain.squads.charging(this, unit))){
             if(transport.busy()) brain.squads.leave(member);
             forget();
+            return;
+        }
+
+        Unit prey = brain.squads.hunts.prey(this, unit);
+        if(prey != null){
+            forget();
+            planTimer = 0f;
+            chase(prey);
             return;
         }
 
@@ -174,6 +192,31 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         if(!followRoute()){
             forget();
             super.updateMovement();
+        }
+    }
+
+    /** Погоня за юнитом игрока: достаём - атакуем как обычно, нет - летим на упреждение мимо зениток. */
+    private void chase(Unit prey){
+        target = prey;
+        if(unit.within(prey, unit.range() + prey.hitSize / 2f)){
+            super.updateMovement();
+            return;
+        }
+        unloadPayloads();
+        brain.squads.hunts.aim(this, unit, move).sub(unit).setLength(prefSpeed());
+        skirt(move);
+        unit.lookAt(move.angle());
+        SpreadSteering.apply(brain, unit, move);
+        unit.movePref(move);
+    }
+
+    /** Впереди зенитки - берём в сторону, насколько нужно, но не назад. */
+    private void skirt(Vec2 way){
+        for(float turn : turns){
+            side.set(way).rotate(turn).setLength(skirtAhead).add(unit);
+            if(brain.squads.hunts.covered(unit.team, side.x, side.y)) continue;
+            way.rotate(turn);
+            return;
         }
     }
 
@@ -371,6 +414,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
 
     @Override
     public Teamc findMainTarget(float x, float y, float range, boolean air, boolean ground){
+        Unit prey = brain.squads.hunts.prey(this, unit);
+        if(prey != null) return prey;
         if(!valid(goal)) return super.findMainTarget(x, y, range, air, ground);
 
         Teamc nearestCore = targetFlag(x, y, core, true);
@@ -380,6 +425,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
 
     @Override
     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
+        Unit prey = brain.squads.hunts.prey(this, unit);
+        if(prey != null && (prey.isFlying() ? air : ground) && prey.within(x, y, range + prey.hitSize / 2f)) return prey;
         //налётчик не отвлекается на то, что подвернулось ближе его цели
         if(raiding && engaged && ground && valid(goal)
             && Mathf.within(x, y, goal.x, goal.y, range + goal.block.size * tilesize / 2f)) return goal;

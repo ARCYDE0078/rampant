@@ -10,6 +10,10 @@ public final class Member{
     final SquadMember owner;
     Unit unit;
     @Nullable Squad squad;
+    /** Охота на юнит игрока, пока юнит в ней: тогда он не в отряде. */
+    @Nullable Hunts.Hunt hunt;
+    /** С какого момента охотник сам под огнём. */
+    float burnSince = never;
     /** Когда юнит последний раз отметился, что стоит на месте сбора. */
     float readyAt = never;
     /** Здоровье и щит при прошлом обходе - по ним считаются потери отряда. */

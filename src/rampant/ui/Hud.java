@@ -146,6 +146,11 @@ public class Hud{
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
         if(brain.uses(Tactic.pincers)) appendPincers();
         if(brain.uses(Tactic.sabotage)) appendRaids();
+        if(brain.uses(Tactic.hunt)){
+            int hunters = 0;
+            for(Hunts.Hunt hunt : brain.squads.hunts.list()) hunters += hunt.hunters().size;
+            text.append(Core.bundle.format("rampant.hud.hunts", brain.squads.hunts.list().size, hunters)).append('\n');
+        }
         if(brain.uses(Tactic.bait)){
             text.append(Core.bundle.format("rampant.hud.baits", waiting, brain.squads.baits.posts())).append('\n');
         }

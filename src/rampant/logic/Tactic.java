@@ -33,7 +33,9 @@ public enum Tactic{
     combined(1450, true),
     spread(1500, true),
     sabotage(1600, true),
-    bait(1700, true);
+    bait(1700, true),
+    /** Несколько быстрых летунов ловят юнит игрока там, где его не прикрывают турели. */
+    hunt(1800, true);
 
     public final int threshold;
     public final boolean ready;

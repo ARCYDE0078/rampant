@@ -39,6 +39,7 @@ public class Squads{
     public final Pincers pincers;
     public final Raids raids;
     public final Baits baits;
+    public final Hunts hunts;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -50,6 +51,7 @@ public class Squads{
         pincers = new Pincers(brain);
         raids = new Raids(brain);
         baits = new Baits(brain);
+        hunts = new Hunts(brain);
     }
 
     /** Новая карта. */
@@ -63,6 +65,7 @@ public class Squads{
         pincers.reset();
         raids.reset();
         baits.reset();
+        hunts.reset();
         for(int i = 0; i < list.size; i++){
             Seq<Member> members = list.get(i).members;
             for(int j = 0; j < members.size; j++) forget(members.get(j));
@@ -85,8 +88,8 @@ public class Squads{
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
             && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
-            && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait)){
-            if(list.size > 0) release();
+            && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait) && !brain.uses(Tactic.hunt)){
+            if(list.size > 0 || hunts.list().size > 0) release();
             hotspots.clear();
             timer = 0f;
             return;
@@ -98,6 +101,7 @@ public class Squads{
 
         hotspots.expire(now);
         prune();
+        hunts.update(this, now);
         enlist();
         merge();
         supports.assign(brain, list, now);
@@ -160,7 +164,7 @@ public class Squads{
             UnitController controller = unit.controller();
             if(!(controller instanceof SquadMember owner) || unit.dead || !Brain.isAiTeam(unit.team)) continue;
             Member m = owner.member();
-            if(m.squad != null || !owner.enlistable()) continue;
+            if(m.squad != null || m.hunt != null || !owner.enlistable()) continue;
             m.unit = unit;
 
             int kind = kindOf(unit);

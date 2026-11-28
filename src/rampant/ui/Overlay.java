@@ -25,6 +25,7 @@ public class Overlay{
     /** Маршруты по земле для лёгких, средних и тяжёлых юнитов. */
     private static final Color[] groundRouteColors = {Color.valueOf("ffd37f"), Color.valueOf("ff7a3d"), Color.valueOf("d94dff")};
     private static final Color airRouteColor = Color.valueOf("6ecdec");
+    private static final Color huntColor = Color.valueOf("9b7bff");
     private static final Color gatherColor = Color.valueOf("fff48a"), assaultColor = Color.valueOf("ff4a4a"),
         escortColor = Color.valueOf("84f491"), callColor = Color.valueOf("ff9f43"),
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
@@ -133,6 +134,7 @@ public class Overlay{
         }
         drawSquads();
         drawRaids();
+        drawHunts();
         drawCarriers();
         Draw.reset();
         Draw.z(previousZ);
@@ -217,6 +219,20 @@ public class Overlay{
                 float half = build.block.size * tilesize / 2f;
                 Lines.line(build.x - half, build.y - half, build.x + half, build.y + half);
                 Lines.line(build.x - half, build.y + half, build.x + half, build.y - half);
+            }
+        }
+    }
+
+    /** Фиолетовые линии идут от охотников к юниту игрока, которого они ловят. */
+    private void drawHunts(){
+        Draw.color(huntColor, 0.9f);
+        Lines.stroke(1.5f);
+        for(Hunts.Hunt hunt : brain.squads.hunts.list()){
+            Unit prey = hunt.prey();
+            Lines.circle(prey.x, prey.y, prey.hitSize / 2f + 6f);
+            for(Member member : hunt.hunters()){
+                Unit unit = member.unit();
+                Lines.line(unit.x, unit.y, prey.x, prey.y);
             }
         }
     }

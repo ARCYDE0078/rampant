@@ -15,4 +15,9 @@ public interface SquadMember extends UnitController, Routes.Routed{
 
     /** Может ли идти в налёт: есть оружие против построек и он не занят одним самоподрывом. */
     boolean canRaid();
+
+    /** Годится ли ловить юнит игрока: только быстрый вооружённый летун, не занятый перевозкой. */
+    default boolean canHunt(){
+        return false;
+    }
 }
