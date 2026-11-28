@@ -116,8 +116,6 @@ public class Director{
             Mood next = DirectorRules.next(book.mood, state.wave, rand.nextFloat(), canRaid, hardcore);
             book.mood = next;
             book.wavesLeft = DirectorRules.duration(next, rand.nextFloat());
-            //без подсказки смена поведения выглядела бы случайностью
-            Experience.announce("rampant.mood." + next.name());
         }
         //доход уже по новому настроению: иначе первая волна натиска не отличалась бы от прежних
         for(int i = 0; i < teams.size; i++){

@@ -130,20 +130,9 @@ public class Experience{
 
     /** @param base опыт до множителя */
     public void add(float base){
-        float before = stored();
-        float after = before + base * speed().total;
-        float shownBefore = current();
+        float after = stored() + base * speed().total;
         state.rules.tags.put(tagXp, String.valueOf(after));
         remember(after);
-        float shownAfter = current();
-
-        boolean all = allTactics();
-        for(Tactic tactic : Tactic.values()){
-            //в хардкоре всё уже открыто - «враг научился» было бы неправдой
-            if(!all && tactic.crossed(shownBefore, shownAfter)){
-                announce("rampant.unlock." + tactic.name());
-            }
-        }
     }
 
     public void onWave(){
@@ -183,16 +172,5 @@ public class Experience{
         state.rules.tags.put(tagXp, String.valueOf(start));
         state.rules.tags.put(tagSectorTier, String.valueOf(tierOf(sector)));
         state.rules.tags.put(tagAttempts, String.valueOf(attempts));
-
-        if(start > 0f) announce("rampant.remembers");
-    }
-
-    /** Подсказка игроку - себе и всем клиентам. Ею же пользуется директор. */
-    static void announce(String key){
-        String text = Core.bundle.get(key);
-        Log.info("[RAMPANT] @", Strings.stripColors(text));
-        if(!headless && ui != null) ui.showInfoToast(text, 6f);
-        //на хосте Call.infoToast только рассылает клиентам, локально его показали строкой выше
-        if(net.server()) Call.infoToast(text, 6f);
     }
 }

@@ -2,7 +2,7 @@ package rampant.logic;
 
 /**
  * Тактики ИИ и пороги опыта, с которых они открываются (при множителе ×1 волна даёт 100 опыта).
- * ready=false - тактика ещё не написана: она не открывается и о ней не пишется сообщение.
+ * ready=false - тактика ещё не написана и не открывается.
  */
 public enum Tactic{
     airAvoid(200, true),
@@ -38,10 +38,5 @@ public enum Tactic{
     /** @param all хардкор: порог опыта не нужен, доступно всё написанное */
     public boolean unlockedAt(float xp, boolean all){
         return ready && (all || xp >= threshold);
-    }
-
-    /** Порог пройден именно этим приростом опыта - повод один раз предупредить игрока. */
-    public boolean crossed(float before, float after){
-        return ready && before < threshold && after >= threshold;
     }
 }

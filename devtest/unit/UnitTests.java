@@ -411,8 +411,7 @@ public class UnitTests{
             float at = t.threshold;
             if(t.unlockedAt(at - 1f)) consistent = false;
             if(t.unlockedAt(at) != t.ready) consistent = false;
-            if(t.crossed(at - 1f, at) != t.ready) consistent = false;
-            if(t.crossed(at, at + 100f) || t.crossed(0f, at - 1f)) consistent = false;
+            if(t.unlockedAt(at + 100f) != t.ready) consistent = false;
         }
         ok("тактика открывается ровно на пороге, и только готовая", consistent);
 
