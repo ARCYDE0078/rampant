@@ -3,6 +3,7 @@ package rampant.ai;
 import arc.util.*;
 import mindustry.entities.*;
 import mindustry.ai.types.*;
+import mindustry.gen.*;
 import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
@@ -45,6 +46,21 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
         return dodging;
     }
 
+    /**
+     * У высаженного десантом один взрыв, и он для целей скопления: бросается на них, на вражеских
+     * юнитов рядом и на то, что загородило дорогу, а прочие постройки по соседству не трогает.
+     */
+    @Override
+    public Teamc target(float x, float y, float range, boolean air, boolean ground){
+        Airdrop mission = ride.mission(brain);
+        //застрявшего на время ведёт одна игра, без наших хитростей
+        if(mission == null || watch.fallingBack()) return super.target(x, y, range, air, ground);
+        Building aim = mission.target(unit, range, null);
+        if(aim != null) return aim;
+        Unit enemy = Units.closestEnemy(unit.team, x, y, range, u -> u.checkTarget(air, ground));
+        return enemy != null ? enemy : steering.blocker(this, unit);
+    }
+
     @Override
     public void pathfind(int pathTarget, boolean stopAtTargetTile, boolean avoidance){
         if(watch.fallingBack() || brain.squads.charging(this, unit)
@@ -60,7 +76,8 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
 
     @Override
     public boolean enlistable(){
-        return true;
+        //у высаженного десантом своё дело
+        return ride.mission(brain) == null;
     }
 
     @Override
@@ -70,7 +87,8 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
 
     @Override
     public boolean boardable(){
-        return true;
+        //унесли бы обратно
+        return ride.mission(brain) == null;
     }
 
     /** Ждал ли на последнем ходу транспорт. */

@@ -16,6 +16,7 @@ import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.squad.*;
 
 import static mindustry.Vars.*;
 
@@ -53,6 +54,12 @@ public final class TransportSteering{
     private boolean delivering, unloading, mine;
     /** Рейс оплачен, а чем он кончился, директор ещё не знает. */
     private boolean haul;
+    /** Прицельный десант этого рейса или null: тогда везём к ядру, как обычно. */
+    private @Nullable Airdrop airdrop;
+    /** Цель за обороной в этом рейсе уже искали; дорога к ней проверена, и летим по ней. */
+    private boolean sought, cleared;
+    /** Сколько уже нет дороги к цели десанта. */
+    private float stalled;
     /** Воздушное поле, по которому летели на последнем ходу, или null. */
     @Nullable Routes.Slot slot;
     private @Nullable Routes.Slot ready;
@@ -82,6 +89,11 @@ public final class TransportSteering{
     /** Куда везём, или null. */
     public @Nullable Building goal(){
         return delivering || unloading ? goal : null;
+    }
+
+    /** Прицельный десант этого рейса или null. */
+    public @Nullable Airdrop airdrop(){
+        return airdrop;
     }
 
     /** Сколько юнитов на борту. */
@@ -124,6 +136,8 @@ public final class TransportSteering{
             pick = null;
             delivering = false;
             haul = false;
+            airdrop = null;
+            sought = false;
             //набранное нами возвращаем, а груз, с которым юнит появился, - забота обычного ИИ
             if(mine && cargo) unloading = true;
             if(!unloading || !cargo){
@@ -137,6 +151,8 @@ public final class TransportSteering{
         if(TransportRules.wounded(unit.health, unit.maxHealth)){
             pick = null;
             if(cargo){
+                //подбили по дороге - за оборону уже не долететь. Начатую высадку задание переживает
+                if(!unloading) airdrop = null;
                 unloading = true;
                 //носителя подбили по дороге - рейс не удался
                 settle(unit, false);
@@ -215,6 +231,8 @@ public final class TransportSteering{
         delivering = unloading = mine = haul = false;
         goal = null;
         spot = null;
+        airdrop = null;
+        sought = false;
         loading = waiting = 0f;
         cooldown = TransportRules.cooldownTicks;
     }
@@ -290,7 +308,11 @@ public final class TransportSteering{
     private @Nullable RouteField landField(Unit unit){
         int costType = unit.type.flowfieldPathType;
         if(costType == Pathfinder.costNone) return null;
-        RouteField field = brain.routes.ground(unit.team, costType, ThreatCost.toughness(unit.type.health)).field();
+        return fitting(brain.routes.ground(unit.team, costType, ThreatCost.toughness(unit.type.health)).field());
+    }
+
+    /** Поле, если оно посчитано для нынешней карты. */
+    private static @Nullable RouteField fitting(@Nullable RouteField field){
         return field != null && field.width == world.width() && field.height == world.height() ? field : null;
     }
 
@@ -346,6 +368,7 @@ public final class TransportSteering{
     }
 
     private void deliver(AIController ai, Unit unit, Payloadc pay){
+        if(airlift(ai, unit, pay)) return;
         Intel intel = brain.intel(unit.team);
         RouteField air = airField(unit);
         if(intel != null && air != null && (intel.grid.width != air.width || intel.grid.height != air.height)) air = null;
@@ -363,6 +386,8 @@ public final class TransportSteering{
         }
         goal = target;
         if(target == null){
+            //высаживаем уже по обычным правилам: задания за оборону у этих пассажиров не будет
+            airdrop = null;
             unloading = true;
             unload(ai, unit, pay);
             return;
@@ -378,21 +403,101 @@ public final class TransportSteering{
             if(now) haul = false;
         }
         if(now){
+            airdrop = null;
             unloading = true;
             unload(ai, unit, pay);
             return;
         }
 
-        if(node >= 0){
-            int width = air.width;
-            for(int i = 0; i < lookAhead; i++){
-                int next = air.next(node % width, node / width);
-                if(next < 0 || next == node) break;
-                node = next;
+        if(node >= 0) follow(ai, unit, air, node);
+        else fly(ai, unit, target.x, target.y);
+    }
+
+    /** Летит по воздушному полю, глядя на несколько клеток вперёд. */
+    private static void follow(AIController ai, Unit unit, RouteField air, int node){
+        int width = air.width;
+        for(int i = 0; i < lookAhead; i++){
+            int next = air.next(node % width, node / width);
+            if(next < 0 || next == node) break;
+            node = next;
+        }
+        fly(ai, unit, IntelGrid.center(node % width), IntelGrid.center(node / width));
+    }
+
+    /**
+     * Ход рейса за оборону: см. {@link AirdropRules}. Цель ищется один раз за рейс.
+     *
+     * @return false - десанта нет или дорога к нему ещё считается: этот ход летим обычным курсом
+     */
+    private boolean airlift(AIController ai, Unit unit, Payloadc pay){
+        //в первые тики карты разведки ещё нет - это не повод считать, что цели нет
+        if(!sought && brain.intel(unit.team) != null){
+            sought = true;
+            cleared = false;
+            stalled = 0f;
+            airdrop = !mustEmpty(unit) && carriesSpider(pay) ? brain.airdrops.plan(unit) : null;
+        }
+        if(airdrop == null) return false;
+        if(!brain.airdrops.usable() || !airdrop.alive(brain)){
+            airdrop = null;
+            return false;
+        }
+        orderRoads(pay);
+
+        Routes.Slot route = brain.airdrops.airSlot(airdrop, ThreatCost.toughness(unit.type.health));
+        RouteField air = route.field();
+        Intel intel = brain.intel(unit.team);
+        Building target = null;
+        int node = -1;
+        if(intel != null && air != null && air.owner != null
+            && air.width == intel.grid.width && air.height == intel.grid.height){
+            node = intel.grid.index(unit.x, unit.y);
+            if(air.owner[node] >= 0) target = world.build(air.goals[air.owner[node]]);
+        }
+        if(target == null || target.team == unit.team){
+            //дорога ещё не посчитана, или цель, к которой она вела, только что разрушена
+            stalled += Time.delta;
+            if(stalled >= RaidRules.planTicks){
+                brain.airdrops.reject(airdrop);
+                airdrop = null;
+                return false;
             }
-            fly(ai, unit, IntelGrid.center(node % width), IntelGrid.center(node / width));
+            if(!cleared) return false;
+            fly(ai, unit, airdrop.x, airdrop.y);
+            return true;
+        }
+        stalled = 0f;
+
+        float close = AirdropRules.dropDistance + target.block.size * tilesize / 2f;
+        boolean arrived = unit.within(target, close);
+        if(!arrived){
+            float health = unit.health + Math.max(0f, unit.shield);
+            TransportRules.forecast(air, intel.grid.air, node, unit.speed(), target.x, target.y, close, forecast);
+            //сначала смотрим на дорогу целиком, а в пути - только на огонь, до которого уже близко
+            if(cleared ? TransportRules.doomed(forecast, health) : !AirdropRules.survivable(forecast.damage, health)){
+                brain.airdrops.reject(airdrop);
+                airdrop = null;
+                return false;
+            }
+        }
+        cleared = true;
+        slot = route;
+        goal = target;
+        if(arrived){
+            settle(unit, true);
+            unloading = true;
+            unload(ai, unit, pay);
         }else{
-            fly(ai, unit, target.x, target.y);
+            follow(ai, unit, air, node);
+        }
+        return true;
+    }
+
+    /** Дороги пассажиров заказываем ещё в полёте: к высадке они должны быть готовы. */
+    private void orderRoads(Payloadc pay){
+        Seq<Payload> payloads = pay.payloads();
+        for(int i = 0; i < payloads.size; i++){
+            if(payloads.get(i) instanceof UnitPayload load) road(load.unit);
         }
     }
 
@@ -405,8 +510,10 @@ public final class TransportSteering{
         waiting += Time.delta;
         boolean anywhere = urgent || waiting >= TransportRules.patienceTicks;
         if(spot == null || !standable(rider, spot, !anywhere)){
-            spot = findSpot(unit, rider, spotRadius, true);
-            if(spot == null && anywhere) spot = findSpot(unit, rider, spotRadius, false);
+            //десант сперва ищет клетку, где пассажира не встретит плотный огонь
+            spot = airdrop != null ? findSpot(unit, rider, spotRadius, true, true) : null;
+            if(spot == null) spot = findSpot(unit, rider, spotRadius, true, false);
+            if(spot == null && anywhere) spot = findSpot(unit, rider, spotRadius, false, false);
         }
         if(spot == null){
             //под нами высаживать некуда - летим дальше к цели и смотрим там
@@ -429,9 +536,10 @@ public final class TransportSteering{
     void dropAllNow(Unit unit){
         if(!(unit instanceof Payloadc pay)) return;
         pick = null;
+        airdrop = null;
         for(Unit rider = cargo(pay); rider != null; rider = cargo(pay)){
-            Tile tile = findSpot(unit, rider, forcedRadius, true);
-            if(tile == null) tile = findSpot(unit, rider, forcedRadius, false);
+            Tile tile = findSpot(unit, rider, forcedRadius, true, false);
+            if(tile == null) tile = findSpot(unit, rider, forcedRadius, false, false);
             //над сплошной стеной или океаном рядом сесть некуда, а оставить груз на борту нельзя: на паузе
             //игра проверяет победу заново и пассажиров не видит
             if(tile == null) tile = findAnywhere(unit, rider, true);
@@ -453,12 +561,42 @@ public final class TransportSteering{
         return best;
     }
 
-    private static boolean drop(Unit unit, Payloadc pay, Unit rider, Tile tile){
+    private boolean drop(Unit unit, Payloadc pay, Unit rider, Tile tile){
         int before = pay.payloads().size;
         Call.payloadDropped(unit, tile.worldx(), tile.worldy());
         if(pay.payloads().size >= before) return false;
-        if(rider.controller() instanceof Rider landed) landed.ride().rest(TransportRules.rideCooldownTicks);
+        if(rider.controller() instanceof Rider landed){
+            landed.ride().rest(TransportRules.rideCooldownTicks);
+            if(airdrop != null && armed(rider)){
+                landed.ride().assign(airdrop, state.tick + AirdropRules.missionTicks);
+                //у высаженных своё дело: в отряд они вернутся, когда справятся
+                if(landed instanceof SquadMember member) brain.squads.leave(member.member());
+            }
+        }
         return true;
+    }
+
+    /** Есть ли чем ломать постройки: безоружным задание ни к чему. */
+    private static boolean armed(Unit unit){
+        return unit.controller() instanceof RampantSuicideAI || KiteSteering.reach(unit) > 0f;
+    }
+
+    /** Есть ли на борту паук, ещё не ходивший в десант: только ради такого и летят за оборону. */
+    private static boolean carriesSpider(Payloadc pay){
+        Seq<Payload> payloads = pay.payloads();
+        for(int i = 0; i < payloads.size; i++){
+            if(payloads.get(i) instanceof UnitPayload load && spider(load.unit)
+                && !(load.unit.controller() instanceof Rider rider && rider.ride().deployed())) return true;
+        }
+        return false;
+    }
+
+    /** Поле, по которому пассажир пойдёт после высадки: у десанта - к его целям, иначе к ядрам. */
+    private @Nullable RouteField road(Unit rider){
+        if(airdrop == null || !armed(rider)) return landField(rider);
+        int costType = rider.type.flowfieldPathType;
+        if(costType == Pathfinder.costNone) return null;
+        return fitting(brain.airdrops.groundSlot(airdrop, costType, ThreatCost.toughness(rider.type.health)).field());
     }
 
     /** @param withRoad требовать, чтобы с клетки пассажир мог дойти до цели */
@@ -467,12 +605,17 @@ public final class TransportSteering{
         //та же проверка, что у игры при высадке: двух крупных на одно место она не пустит
         if(Units.count(tile.worldx(), tile.worldy(), rider.physicSize(), o -> o.isGrounded() && o.hitSize > 14f) > 1) return false;
         if(!withRoad) return true;
-        RouteField land = landField(rider);
+        RouteField land = road(rider);
         return land == null || TransportRules.roadFrom(land, tile.x, tile.y);
     }
 
-    /** Клетка под носителем или ближайшая к нему годная. */
-    private @Nullable Tile findSpot(Unit unit, Unit rider, int radius, boolean withRoad){
+    /**
+     * Клетка под носителем или ближайшая к нему годная.
+     *
+     * @param calm не брать клетки под плотным огнём
+     */
+    private @Nullable Tile findSpot(Unit unit, Unit rider, int radius, boolean withRoad, boolean calm){
+        int toughness = ThreatCost.toughness(rider.type.health);
         int cx = World.toTile(unit.x), cy = World.toTile(unit.y);
         for(int r = 0; r <= radius; r++){
             Tile best = null;
@@ -484,6 +627,7 @@ public final class TransportSteering{
                     if(tile == null) continue;
                     float distance = unit.dst2(tile);
                     if(distance >= bestDistance || !standable(rider, tile, withRoad)) continue;
+                    if(calm && brain.squads.dangerousAt(rider.team, false, toughness, tile.worldx(), tile.worldy())) continue;
                     bestDistance = distance;
                     best = tile;
                 }

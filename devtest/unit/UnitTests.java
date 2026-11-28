@@ -29,6 +29,7 @@ public class UnitTests{
         BaitUnitTests.run();
         HuntUnitTests.run();
         RotationUnitTests.run();
+        AirdropUnitTests.run();
         BrainUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);

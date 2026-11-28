@@ -15,6 +15,36 @@ public final class Ride{
     @Nullable Unit carrier;
     /** До этого тика игры не подбирать: недавно высадили или так и не смогли взять. */
     private double restUntil;
+    /** Задание высаженного прицельным десантом и до какого тика игры оно в силе. */
+    private @Nullable Airdrop mission;
+    private double missionUntil;
+    /** Уже ходил в десант. */
+    private boolean deployed;
+
+    /**
+     * Ради такого пассажира второй раз за оборону не летят, а то уцелевшего носитель после отдыха
+     * подбирал бы тут же и ставил обратно, снова и снова. К ядру его везут как обычно.
+     */
+    boolean deployed(){
+        return deployed;
+    }
+
+    void assign(Airdrop drop, double until){
+        deployed = true;
+        mission = drop;
+        missionUntil = until;
+    }
+
+    /**
+     * Что высаженному велено разгромить, или null: задания не было, оно выполнено, вышло время или
+     * тактику выключили. Кончившееся задание уже не возвращается.
+     */
+    public @Nullable Airdrop mission(Brain brain){
+        if(mission != null && (state.tick >= missionUntil || !brain.airdrops.usable() || !mission.alive(brain))){
+            mission = null;
+        }
+        return mission;
+    }
 
     boolean resting(){
         return state.tick < restUntil;

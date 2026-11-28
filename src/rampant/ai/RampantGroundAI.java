@@ -107,8 +107,10 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     }
 
     private void act(@Nullable Building previous){
-        //налётчику не до других затей: перелёт увёл бы его к ядру, а отстрел турелей - в сторону
-        boolean raiding = brain.squads.raids.raiding(this, unit);
+        Airdrop mission = ride.mission(brain);
+        //налётчику (как и высаженному десантом) не до других затей: перелёт увёл бы его к ядру, а
+        //отстрел турелей - в сторону
+        boolean raiding = mission != null || brain.squads.raids.raiding(this, unit);
         //застрявшего на время ведёт одна игра, без наших хитростей
         if(!watch.fallingBack()){
             Refuge refuge = brain.squads.retreatOf(this, unit);
@@ -161,7 +163,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                     }
                 }
             }
-            if(raiding && raid(previous)) return;
+            if(raiding && raid(previous, mission)) return;
             if(!raiding && !leashed && snipe(null)) return;
             if(!raiding && brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
                 && !brain.squads.charging(this, unit) && flight.step(this, unit)){
@@ -375,10 +377,11 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     }
 
     /** Цель налёта уже на мушке - стоим и громим её. @return false - до целей ещё идти */
-    private boolean raid(@Nullable Building previous){
+    private boolean raid(@Nullable Building previous, @Nullable Airdrop mission){
         float reach = KiteSteering.reach(unit) * RaidRules.aimShare;
         if(reach <= 0f || brain.squads.charging(this, unit)) return false;
-        prey = brain.squads.raids.target(this, unit, reach, previous);
+        prey = mission != null ? mission.target(unit, reach, previous)
+            : brain.squads.raids.target(this, unit, reach, previous);
         if(prey == null) return false;
         aimAt(prey);
         unit.lookAt(prey);
@@ -432,7 +435,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     @Override
     public boolean enlistable(){
-        return true;
+        return ride.mission(brain) == null;
     }
 
     @Override
@@ -442,9 +445,9 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     @Override
     public boolean boardable(){
-        //налётчика унесли бы к ядру
+        //налётчика унесли бы к ядру, а высаженного - обратно
         return !fleeing && !following && !kiting && !mending && !attending && !flightRouting && !flight.up()
-            && !brain.squads.raids.raiding(this, unit);
+            && ride.mission(brain) == null && !brain.squads.raids.raiding(this, unit);
     }
 
     @Override

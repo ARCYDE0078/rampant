@@ -38,6 +38,7 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "combined")) suite("вместе", () -> new CombinedTests(rig).run(), rig);
                 if(runs(only, "flight")) suite("полёт", () -> new FlightTests(rig).run(), rig);
                 if(runs(only, "transport")) suite("транспорт", () -> new TransportTests(rig).run(), rig);
+                if(runs(only, "airdrop")) suite("прицельный десант", () -> new AirdropTests(rig).run(), rig);
                 if(runs(only, "pincers")) suite("клещи", () -> new PincerTests(rig).run(), rig);
                 if(runs(only, "spread")) suite("рассредоточение", () -> new SpreadTests(rig).run(), rig);
                 if(runs(only, "raids")) suite("налёты", () -> new RaidTests(rig).run(), rig);

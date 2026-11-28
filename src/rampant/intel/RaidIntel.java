@@ -50,6 +50,8 @@ public final class RaidIntel{
     /** Когда цели собирались в прошлый раз; меньше 0 - ещё ни разу. */
     private float updatedAt = -1f;
     private final float[] forget;
+    /** То же, что grid.prey, но только питание и подвоз боеприпасов: по этому выбирают прицельный десант. */
+    private final float[] stock;
     private final Seq<Mark> found = new Seq<>();
     /** Середины, вокруг которых веса набралось на налёт. Считаются раз за сбор целей: отряды спрашивают часто. */
     private final IntSeq centers = new IntSeq();
@@ -58,6 +60,7 @@ public final class RaidIntel{
     RaidIntel(Intel intel){
         this.intel = intel;
         forget = new float[intel.grid.length];
+        stock = new float[intel.grid.length];
     }
 
     /**
@@ -120,6 +123,7 @@ public final class RaidIntel{
         pool.addAll(marks);
         marks.clear();
         IntelGrid.clear(intel.grid.prey);
+        IntelGrid.clear(stock);
         ammo.clear();
         defense.clear();
 
@@ -222,7 +226,14 @@ public final class RaidIntel{
         mark.value = value;
         mark.kind = kind;
         marks.add(mark);
-        intel.grid.prey[intel.grid.index(build.x, build.y)] += value;
+        int cell = intel.grid.index(build.x, build.y);
+        intel.grid.prey[cell] += value;
+        if(stocks(kind)) stock[cell] += value;
+    }
+
+    /** Питание обороны или подвоз боеприпасов - то, ради чего стоит везти десант за оборону. */
+    private static boolean stocks(Kind kind){
+        return kind == Kind.power || kind == Kind.supply;
     }
 
     /** Цела ли ещё цель и всё ли ещё она цель: опустевшая турель, получившая патроны, больше не дыра. */
@@ -241,29 +252,54 @@ public final class RaidIntel{
      */
     public @arc.util.Nullable Cluster best(boolean air, int toughness, float fromX, float fromY,
                                            IntFloatMap rejected, float now){
+        return choose(false, air, toughness, fromX, fromY, rejected, now);
+    }
+
+    /**
+     * То же для прицельного десанта: считаются только питание и подвоз боеприпасов, а огонь - по
+     * воздушным целям, потому что туда летят.
+     */
+    public @arc.util.Nullable Cluster bestStock(int toughness, float fromX, float fromY,
+                                                IntFloatMap rejected, float now){
+        return choose(true, true, toughness, fromX, fromY, rejected, now);
+    }
+
+    private Cluster choose(boolean stockOnly, boolean air, int toughness, float fromX, float fromY,
+                           IntFloatMap rejected, float now){
         IntelGrid grid = intel.grid;
-        float[] fire = air ? grid.air : grid.ground;
+        float[] fire = air ? grid.air : grid.ground, prey = stockOnly ? stock : grid.prey;
         Cluster best = null;
         for(int i = 0; i < centers.size; i++){
             int cell = centers.get(i);
             if(rejected.get(cell, 0f) > now) continue;
             int cx = cell % grid.width, cy = cell / grid.width;
-            float value = grid.around(grid.prey, cx, cy);
+            float value = grid.around(prey, cx, cy);
             float dx = IntelGrid.center(cx) - fromX, dy = IntelGrid.center(cy) - fromY;
             float score = RaidRules.score(value, ThreatCost.share(grid.maxAround(fire, cx, cy), toughness),
                 grid.maxAround(grid.deaths, cx, cy), (float)Math.sqrt(dx * dx + dy * dy));
             if(score < RaidRules.minScore) continue;
             //равные оценки: берём ту середину, где самой цели больше
             if(best == null || score > best.score + 0.001f
-                || (score > best.score - 0.001f && grid.prey[cell] > grid.prey[best.cell])){
+                || (score > best.score - 0.001f && prey[cell] > prey[best.cell])){
                 if(best == null) best = new Cluster();
                 best.cell = cell;
                 best.value = value;
                 best.score = score;
             }
         }
-        if(best != null) weigh(best);
+        if(best != null) weigh(best, stockOnly);
         return best;
+    }
+
+    /** Отвергает середину скопления вместе с соседними: иначе их перебирали бы по очереди. */
+    public void shun(IntFloatMap rejected, int cell, float until){
+        int width = intel.grid.width, cx = cell % width, cy = cell / width, spread = RaidRules.shunCells;
+        for(int y = Math.max(0, cy - spread); y <= Math.min(intel.grid.height - 1, cy + spread); y++){
+            for(int x = Math.max(0, cx - spread); x <= Math.min(width - 1, cx + spread); x++){
+                int near = x + y * width;
+                rejected.put(near, Math.max(rejected.get(near, 0f), until));
+            }
+        }
     }
 
     private boolean inWindow(Mark mark, int cell){
@@ -272,11 +308,11 @@ public final class RaidIntel{
     }
 
     /** Середина тяжести того, что набрало вес: центр самого окна бывает сдвинут в сторону отряда. */
-    private void weigh(Cluster cluster){
+    private void weigh(Cluster cluster, boolean stockOnly){
         float x = 0f, y = 0f, total = 0f;
         for(int i = 0; i < marks.size; i++){
             Mark mark = marks.get(i);
-            if(!inWindow(mark, cluster.cell)) continue;
+            if(!inWindow(mark, cluster.cell) || (stockOnly && !stocks(mark.kind))) continue;
             x += mark.x * mark.value;
             y += mark.y * mark.value;
             total += mark.value;
@@ -287,10 +323,20 @@ public final class RaidIntel{
 
     /** Цели скопления, самые весомые первыми. */
     public Seq<Mark> targets(Cluster cluster){
+        return gather(cluster, false);
+    }
+
+    /** Цели десанта: из скопления берутся только питание и подвоз боеприпасов. */
+    public Seq<Mark> stockTargets(Cluster cluster){
+        return gather(cluster, true);
+    }
+
+    private Seq<Mark> gather(Cluster cluster, boolean stockOnly){
         found.clear();
         float reach2 = RaidRules.targetRadius * RaidRules.targetRadius;
         for(int i = 0; i < marks.size; i++){
             Mark mark = marks.get(i);
+            if(stockOnly && !stocks(mark.kind)) continue;
             float dx = mark.x - cluster.x, dy = mark.y - cluster.y;
             if(dx * dx + dy * dy <= reach2 || inWindow(mark, cluster.cell)) found.add(mark);
         }

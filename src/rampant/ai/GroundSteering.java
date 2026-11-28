@@ -24,6 +24,8 @@ import static mindustry.Vars.*;
 final class GroundSteering{
     /** Насколько пролом может быть «позади» по стоимости дороги, чтобы к нему всё ещё свернуть. */
     private static final int rushDetour = 120;
+    /** Насколько клеток вперёд постройка на дороге считается загородившей её. */
+    private static final int blockLookAhead = 2;
     private static final Vec2 move = new Vec2();
 
     private final Brain brain;
@@ -52,9 +54,14 @@ final class GroundSteering{
      */
     @Nullable RouteField field(Unit unit, int toughness){
         int costType = unit.type.flowfieldPathType;
-        //основные силы клещей идут не общей дорогой, а своей, в обход; налётчики - к своим целям
+        //основные силы клещей идут не общей дорогой, а своей, в обход; налётчики и высаженные
+        //десантом - к своим целям
         slot = null;
-        if(unit.controller() instanceof SquadMember member){
+        if(unit.controller() instanceof Rider rider){
+            Airdrop mission = rider.ride().mission(brain);
+            if(mission != null) slot = brain.airdrops.groundSlot(mission, costType, toughness);
+        }
+        if(slot == null && unit.controller() instanceof SquadMember member){
             slot = brain.squads.pincers.slot(member, unit, costType, toughness);
             if(slot == null) slot = brain.squads.raids.slot(member, unit, costType, toughness);
         }
@@ -139,6 +146,23 @@ final class GroundSteering{
         SpreadSteering.apply(brain, unit, move);
         unit.movePref(move);
         return true;
+    }
+
+    /** Вражеская постройка, загородившая юниту ближайшие клетки его маршрута, или null. */
+    @Nullable Building blocker(AIController ai, Unit unit){
+        RouteField field = field(unit, toughness(ai, unit));
+        Tile tile = unit.tileOn();
+        if(field == null || tile == null) return null;
+        int width = field.width;
+        int node = tile.x + tile.y * width;
+        for(int i = 0; i < blockLookAhead; i++){
+            int next = field.next(node % width, node / width);
+            if(next < 0 || next == node) break;
+            node = next;
+            Tile ahead = world.tiles.geti(node);
+            if(ahead.build != null && ahead.build.team != unit.team && ahead.solid()) return ahead.build;
+        }
+        return null;
     }
 
     /** Стреляют ли прямо сейчас чуть дальше по дороге этого юнита. */

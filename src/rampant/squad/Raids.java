@@ -375,16 +375,8 @@ public final class Raids{
         end(plan, now + RaidRules.retryTicks);
     }
 
-    /** Отвергает середину скопления вместе с соседними: иначе их перебирали бы по очереди. */
     private void shun(Intel intel, Team team, boolean air, int cell, float until){
-        IntFloatMap map = rejectedBy(team, air);
-        int width = intel.grid.width, cx = cell % width, cy = cell / width, spread = RaidRules.shunCells;
-        for(int y = Math.max(0, cy - spread); y <= Math.min(intel.grid.height - 1, cy + spread); y++){
-            for(int x = Math.max(0, cx - spread); x <= Math.min(width - 1, cx + spread); x++){
-                int near = x + y * width;
-                map.put(near, Math.max(map.get(near, 0f), until));
-            }
-        }
+        intel.raids.shun(rejectedBy(team, air), cell, until);
     }
 
     private IntFloatMap rejectedBy(Team team, boolean air){
@@ -443,13 +435,22 @@ public final class Raids{
      */
     public @Nullable Building target(SquadMember owner, Unit unit, float reach, @Nullable Building current){
         Plan plan = planOf(owner, unit);
-        if(plan == null) return null;
+        return plan == null ? null : nearest(plan.targets, plan.blocks, unit, reach, current);
+    }
+
+    /**
+     * То же по списку целей: позиции построек и какой там был блок. Нужно и налётам, и высаженным
+     * прицельным десантом.
+     */
+    public static @Nullable Building nearest(IntSeq targets, IntSeq blocks, Unit unit, float reach,
+                                             @Nullable Building current){
         Building best = null;
         float bestDistance = Float.MAX_VALUE;
-        for(int i = 0; i < plan.targets.size; i++){
-            Building build = world.build(plan.targets.get(i));
+        //цели из списка уходят не сразу после разрушения, поэтому каждую проверяем заново
+        for(int i = 0; i < targets.size; i++){
+            Building build = world.build(targets.get(i));
             if(build == null || build.team == unit.team || build.team == Team.derelict
-                || build.block.id != plan.blocks.get(i)) continue;
+                || build.block.id != blocks.get(i)) continue;
             float distance = unit.dst(build) - build.block.size * tilesize / 2f;
             if(distance > reach) continue;
             if(build == current) return build;

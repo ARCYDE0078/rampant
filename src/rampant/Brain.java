@@ -50,6 +50,8 @@ public class Brain{
     public final PowerWatch power = new PowerWatch();
     /** Кто сколько огня готов дать по каждому силовому щиту. */
     public final ShieldPool shields = new ShieldPool();
+    /** Прицельные десанты: куда носители везут пассажиров за оборону. */
+    public final Airdrops airdrops = new Airdrops(this);
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
     public final Seq<Intel> intels = new Seq<>();
 
@@ -87,6 +89,7 @@ public class Brain{
         intels.clear();
         routes.reset();
         squads.reset();
+        airdrops.reset();
         volleys.reset();
         shields.clear();
         breaches.reset();
@@ -194,7 +197,7 @@ public class Brain{
             boolean recon = Core.settings.getBool(setRecon, false);
             for(int i = 0; i < intels.size; i++){
                 intels.get(i).updateValue();
-                if(uses(Tactic.sabotage)) intels.get(i).raids.update(recon);
+                if(surveysTargets()) intels.get(i).raids.update(recon);
             }
             perf.value.add(Time.timeSinceNanos(start));
         }
@@ -231,9 +234,14 @@ public class Brain{
             intel.updateThreat(recon);
             intel.updateMobile();
             intel.updateValue();
-            if(uses(Tactic.sabotage)) intel.raids.update(recon);
+            if(surveysTargets()) intel.raids.update(recon);
             intels.add(intel);
         }
+    }
+
+    /** Нужен ли кому-нибудь список целей за обороной: он нужен и налётам, и прицельному десанту. */
+    private boolean surveysTargets(){
+        return uses(Tactic.sabotage) || uses(Tactic.airdrop);
     }
 
     /**

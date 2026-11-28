@@ -50,6 +50,8 @@ public class Rig{
     public void step(int ticks){
         for(int i = 0; i < ticks; i++){
             Time.update();
+            //игровые часы идут по кадрам графики, а в стенде кадров нет - без этого они стояли бы на нуле
+            if(state.isGame() && !state.isPaused()) state.tick += 1f;
             logic.update();
         }
     }
