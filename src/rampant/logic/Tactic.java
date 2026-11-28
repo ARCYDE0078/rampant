@@ -29,6 +29,8 @@ public enum Tactic{
     powerStrike(1100, true),
     transport(1200, true),
     pincers(1400, true),
+    /** Авиация и наземные бьют вместе: пока турели заняты одними, другие не мешкают. */
+    combined(1450, true),
     spread(1500, true),
     sabotage(1600, true),
     bait(1700, true);

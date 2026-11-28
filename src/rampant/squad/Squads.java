@@ -230,6 +230,7 @@ public class Squads{
                 }
                 a.lastDanger = Math.max(a.lastDanger, b.lastDanger);
                 a.lastFront = Math.max(a.lastFront, b.lastFront);
+                a.lastInFire = Math.max(a.lastInFire, b.lastInFire);
                 //память о потерях и отступлениях не теряется: иначе слияние давало бы новые попытки
                 a.losses.addAll(b.losses);
                 a.lastTurretHit = Math.max(a.lastTurretHit, b.lastTurretHit);
@@ -245,7 +246,7 @@ public class Squads{
     }
 
     void measure(Squad squad){
-        int light = 0, medium = 0, heavy = 0, count = 0, ready = 0;
+        int light = 0, medium = 0, heavy = 0, count = 0, ready = 0, underFire = 0;
         float health = 0f, hitSize = 0f, alive = 0f, dps = 0f;
         boolean unitThreat = false;
         Intel intel = brain.intel(squad.team);
@@ -253,7 +254,10 @@ public class Squads{
             Member m = squad.members.get(i);
             Unit unit = m.unit;
             int own = ThreatCost.toughness(unit.type.health);
-            if(dangerousAt(squad.team, squad.flying(), own, unit.x, unit.y)) squad.lastDanger = now;
+            if(dangerousAt(squad.team, squad.flying(), own, unit.x, unit.y)){
+                squad.lastDanger = now;
+                underFire++;
+            }
             if(intel != null && intel.grid.sample(squad.flying() ? intel.grid.mobileAir : intel.grid.mobileGround,
                 unit.x, unit.y) > 0f) unitThreat = true;
 
@@ -277,6 +281,7 @@ public class Squads{
             }
             m.vitality = vitality;
         }
+        if(underFire >= CombinedRules.engagedMembers) squad.lastInFire = now;
         squad.alive = alive;
         squad.dps = dps;
         squad.unitThreat = unitThreat;
@@ -386,11 +391,17 @@ public class Squads{
                 SquadRules.Verdict verdict = SquadRules.rally(squad.eligible, squad.ready,
                     now - squad.lastFront <= SquadRules.frontLostTicks, now - squad.since, squad.lost, squad.totalHealth,
                     low ? Math.min(mood.readyShare, PowerRules.share) : mood.readyShare, mood.patience);
-                if(verdict == SquadRules.Verdict.attack){
+                boolean pairing = brain.uses(Tactic.combined), busy = pairing && turretsBusy(squad, mood);
+                if(busy && verdict != SquadRules.Verdict.cancel
+                    && squad.ready >= SquadRules.needed(squad.eligible, CombinedRules.share)){
+                    //турели заняты другой половиной войска - самое время, отставшие догонят на ходу
+                    attack(squad, false);
+                }else if(verdict == SquadRules.Verdict.attack){
+                    //оба срока идут одновременно: ждать энергию и вторую половину по очереди было бы слишком долго
+                    boolean forPower = timing && !low && awaitingDeficit(squad);
+                    boolean forPartner = pairing && !low && !busy && awaitingPartner(squad, mood);
                     //удар в такой миг - всем отрядом: отставшие догонят на ходу
-                    if(!timing || low || !awaitingDeficit(squad)){
-                        attack(squad, !low && squad.role == Squad.Role.none);
-                    }
+                    if(!forPower && !forPartner) attack(squad, !low && squad.role == Squad.Role.none);
                 }else if(verdict == SquadRules.Verdict.cancel){
                     squad.state = Squad.State.march;
                 }
@@ -399,6 +410,49 @@ public class Squads{
             && SquadRules.calmedDown(now - squad.since, now - squad.lastDanger)){
             squad.state = Squad.State.march;
         }
+    }
+
+    /** Отряд другого способа передвижения, с которым этот может ударить вместе. */
+    private static boolean partners(Squad squad, Squad other){
+        if(other.team != squad.team || other.flying() == squad.flying() || other.state == Squad.State.retreat
+            || other.eligible < SquadRules.minToRally) return false;
+        float dx = earX(other) - squad.rallyX, dy = earY(other) - squad.rallyY;
+        return dx * dx + dy * dy <= CombinedRules.reach * CombinedRules.reach;
+    }
+
+    private static CombinedRules.Stage stageOf(Squad squad, Mood mood){
+        return switch(squad.state){
+            case assault -> CombinedRules.Stage.striking;
+            case charge -> CombinedRules.Stage.doomed;
+            //кто уже чего-то ждёт, тот собрался, даже если подошли не все
+            case gather -> squad.pairSince != Member.never || squad.heldSince != Member.never
+                || squad.ready >= SquadRules.needed(squad.eligible, mood.readyShare)
+                ? CombinedRules.Stage.gathered : CombinedRules.Stage.gathering;
+            default -> CombinedRules.Stage.marching;
+        };
+    }
+
+    /** Заняты ли турели рядом отрядом другой половины. */
+    private boolean turretsBusy(Squad squad, Mood mood){
+        for(int i = 0; i < list.size; i++){
+            Squad other = list.get(i);
+            if(partners(squad, other) && CombinedRules.busying(stageOf(other, mood), now - other.lastInFire)) return true;
+        }
+        return false;
+    }
+
+    /** Собравшись, отряд даёт второй половине время подоспеть. */
+    private boolean awaitingPartner(Squad squad, Mood mood){
+        //пока по отряду попадают, ждать некогда
+        if(squad.lost > 0f && squad.lost >= squad.totalHealth * SquadRules.hurtShare) return false;
+        boolean worth = false;
+        for(int i = 0; i < list.size && !worth; i++){
+            Squad other = list.get(i);
+            worth = partners(squad, other) && CombinedRules.worthWaiting(squad.flying(), stageOf(other, mood));
+        }
+        if(!worth) return false;
+        if(squad.pairSince == Member.never) squad.pairSince = now;
+        return now - squad.pairSince < CombinedRules.patience;
     }
 
     /** Энергия у обороны недавно уже проседала: собравшись, стоит немного подождать следующего раза. */
@@ -668,7 +722,7 @@ public class Squads{
         squad.rallyRadius = SquadRules.rallyRadius(squad.eligible, squad.meanHitSize);
         squad.since = squad.lastFront = now;
         squad.lost = 0f;
-        squad.heldSince = Member.never;
+        squad.heldSince = squad.pairSince = Member.never;
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             if(m.present()) m.vitality = vitality(m.unit);

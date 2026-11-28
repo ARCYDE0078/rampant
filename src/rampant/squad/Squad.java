@@ -52,6 +52,10 @@ public final class Squad{
     float lost;
     /** С какого момента собранный отряд ждёт, когда у обороны просядет энергия. */
     float heldSince = Member.never;
+    /** С какого момента собранный отряд ждёт вторую половину войска. */
+    float pairSince = Member.never;
+    /** Когда под огнём турелей в последний раз были сразу несколько участников. */
+    float lastInFire = Member.never;
     /** Считаются по тем, кто участвует в сборе: саппорты при опекаемом в счёт не идут. */
     float totalHealth, meanHitSize;
     int eligible, ready, toughness = ThreatCost.light;

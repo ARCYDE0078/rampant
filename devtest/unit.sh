@@ -19,5 +19,6 @@ rm -rf "$OUT" && mkdir -p "$OUT"
     src/rampant/logic/DirectorRules.java src/rampant/logic/DirectorBook.java src/rampant/logic/MindRules.java \
     src/rampant/logic/VolleyRules.java src/rampant/logic/ShieldRules.java src/rampant/logic/ShieldPool.java \
     src/rampant/logic/DodgeRules.java src/rampant/logic/PowerRules.java \
+    src/rampant/logic/CombinedRules.java \
     devtest/unit/*.java
 "$JDK/bin/java" -cp "$OUT" UnitTests
