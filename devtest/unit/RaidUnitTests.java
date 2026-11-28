@@ -12,6 +12,20 @@ public class RaidUnitTests{
         walking();
         timing();
         layers();
+        supportNodes();
+    }
+
+    private static void supportNodes(){
+        ok("узел без связей с обороной и поддержкой - не цель", RaidRules.powerNode(false, 0) == 0f);
+        ok("узел сети обороны весит как раньше", near(RaidRules.powerNode(true, 0), RaidRules.node));
+        ok("узел с одним блоком поддержки - уже самостоятельная цель",
+            RaidRules.powerNode(false, 1) >= RaidRules.minValue);
+        ok("он весомее простого узла и батареи", RaidRules.powerNode(false, 1) > RaidRules.node
+            && RaidRules.powerNode(false, 1) > RaidRules.battery);
+        ok("чем больше блоков поддержки, тем ценнее", RaidRules.powerNode(false, 2) > RaidRules.powerNode(false, 1)
+            && RaidRules.powerNode(true, 1) > RaidRules.powerNode(false, 1));
+        ok("но не без конца", near(RaidRules.powerNode(false, 100), RaidRules.supportMax)
+            && near(RaidRules.powerNode(true, 100), RaidRules.node + RaidRules.supportMax));
     }
 
     private static void layers(){

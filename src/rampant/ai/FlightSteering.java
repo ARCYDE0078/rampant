@@ -37,6 +37,8 @@ final class FlightSteering{
     /** Хотим ли быть в воздухе. Сам юнит поднимается и садится не мгновенно. */
     private boolean up;
     private float decideTimer, sinceChange = restTicks;
+    /** Юнит сейчас в подскоке (см. {@link HopSteering}): оторвался от земли, но для нас идёт пешком. */
+    boolean hopping;
     /** Воздушное поле, по которому летели на последнем ходу, или null. */
     @Nullable Routes.Slot slot;
     private @Nullable Routes.Slot ready;
@@ -61,6 +63,11 @@ final class FlightSteering{
         return !(floor.isDeep() && unit.type.canDrown) && !(floor.damageTaken > 0f);
     }
 
+    /** В воздухе всерьёз, а не в коротком подскоке. */
+    private boolean aloft(Unit unit){
+        return !hopping && airborne(unit);
+    }
+
     /** Хочет ли юнит лететь. */
     boolean up(){
         return up;
@@ -79,7 +86,7 @@ final class FlightSteering{
             decideTimer = decideTicks;
             decide(ai, unit);
         }
-        if(!up && !airborne(unit)) return false;
+        if(!up && !aloft(unit)) return false;
         cruise(ai, unit);
         hold(unit, up);
         return true;
@@ -93,7 +100,7 @@ final class FlightSteering{
      */
     void settle(RampantGroundAI ai, Unit unit, boolean standing){
         set(false);
-        if(!able(unit) || !airborne(unit)) return;
+        if(!able(unit) || !aloft(unit)) return;
         if(standing && !landable(unit, unit.tileOn()) && landing(unit)) fly(ai, unit, spot.x, spot.y);
         hold(unit, false);
     }
@@ -103,7 +110,7 @@ final class FlightSteering{
      */
     boolean glide(RampantGroundAI ai, Unit unit){
         set(false);
-        if(!able(unit) || !airborne(unit) || landable(unit, unit.tileOn())) return false;
+        if(!able(unit) || !aloft(unit) || landable(unit, unit.tileOn())) return false;
         cruise(ai, unit);
         hold(unit, false);
         return true;
@@ -112,10 +119,14 @@ final class FlightSteering{
     /** Лететь ли саппорту за опекаемым вместо того, чтобы идти за ним. */
     boolean escorts(Unit unit, Unit anchor){
         //опекаемый перелетает - и мы следом, пешком за ним не угнаться
-        if(able(anchor) && anchor.isFlying()) return true;
+        if(able(anchor) && anchor.isFlying() && !hopping(anchor)) return true;
         //уже в воздухе - долетаем до него самого: сев раньше, остались бы по ту сторону стены и пошли в обход под огнём
-        return airborne(unit) && !(unit.within(anchor, reach(unit))
+        return aloft(unit) && !(unit.within(anchor, reach(unit))
             && landable(unit, unit.tileOn()) && walkable(unit, anchor));
+    }
+
+    private static boolean hopping(Unit unit){
+        return unit.controller() instanceof RampantGroundAI ai && ai.hopping();
     }
 
     /** Отрезан ли пеший саппорт от опекаемого: тот далеко, и напрямик до него не дойти. */
@@ -234,7 +245,7 @@ final class FlightSteering{
         if(up){
             //над негодным местом не передумываем: сесть всё равно некуда, а метаться туда-сюда незачем
             if(sinceChange < airTicks || !landable(unit, tile)) return;
-        }else if(!airborne(unit)){
+        }else if(!aloft(unit)){
             if(sinceChange < restTicks) return;
             //отряд копится - не улетаем от своих
             Squad squad = ai.member().squad();

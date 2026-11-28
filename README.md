@@ -19,6 +19,7 @@ At ×1 learning speed every wave gives 100 experience.
 | 500 | Units with healing, shield or boost auras stay close to strong allies. |
 | 550 | Units standing close together break one building that is in the way, instead of each hitting its own wall, and punch through the line. |
 | 600 | When someone breaks into your base, other squads join the breach. |
+| 650 | When you hit buildings of an enemy base, up to two free squads nearby come to defend it. They return to their way once it goes quiet, after 30 seconds at the latest, and the base cannot call again for 45 seconds, so the whole wave can't be baited away. |
 | 700 | Places where many of its units recently died become less attractive for a while. |
 | 750 | Ground and naval units step out from under incoming artillery shells if they can make it in time. Under constant fire they give up and push on. |
 | 800 | Squads retreat from heavy losses or stronger units, preferably under their own turrets. |
@@ -26,16 +27,16 @@ At ×1 learning speed every wave gives 100 experience.
 | 900 | Long-range units (weapon range of 27.5 tiles or more, fragments help too) shell turrets while staying out of their reach. |
 | 950 | Slow charged weapons (the Corvus in the base game) standing close to each other hold fire and shoot in volleys. |
 | 975 | Long-range units take down force shields from a distance: together they wear down the dome, and those whose shots pierce shields go for the projector itself. |
-| 1000 | Units that can boost fly over walls of fire, water and walls. |
+| 1000 | Units that can boost fly over walls of fire, water and walls. They also hop off the ground just before a shot that can't hit flyers lands — a Hail or Ripple shell, a Lancer beam — so it misses them. They take off only once the shot is already on its way, and can't open fire while airborne; under constant fire they stop hopping for a while. |
 | 1100 | While your defense is short on power, half a squad is enough to strike. For a few minutes after a shortage, a gathered squad may wait up to 45 seconds for the next one. |
 | 1200 | Carriers airlift ground units (spiders first) and drop them near the target, or earlier if badly damaged. |
 | 1250 | Targeted airdrop: a carrier with a spider aboard flies behind your defenses and drops its passengers next to generators, power nodes, batteries or ammo supply. They wreck those, then head for the core. If the carrier is not expected to survive the way there, it makes a normal run. |
 | 1400 | Pincers: a few cheap units make noise on the usual road while the main force comes from another side. |
 | 1450 | Air and ground strike together: a gathered squad gives the other half up to 30 seconds to catch up, and while turrets are busy with that half, half a squad is enough to strike. |
 | 1500 | Units spread out under turrets with splash damage. |
-| 1600 | Raids against empty turrets, power, ammo supply or your busiest production. |
+| 1600 | Raids against empty turrets, power, ammo supply or your busiest production. Power nodes feeding your mend projectors, overdrive projectors, shields or repair blocks are targets of their own. |
 | 1700 | Bait: tough units wait at the edge of a slow heavy turret while cheap ones draw its shot. |
-| 1800 | A few fast flyers hunt a player's unit where turrets don't cover it, some heading it off, and break off when it gets back under them. Lone players are hunted first. |
+| 1800 | A few fast flyers hunt a player's unit where turrets don't cover it, some heading it off, and break off when it gets back under them. A player who is building is hunted first and given less time before the chase starts; otherwise lone players come first. |
 
 Rules look at unit and turret stats rather than names, so map patches and modded units are handled too (not every combination has been tried).
 
@@ -110,6 +111,7 @@ Inspired by the [Rampant](https://mods.factorio.com/mod/Rampant) mod for Factori
 | 500 | Юниты с лечащей, щитовой или усиливающей аурой держатся рядом с сильными. |
 | 550 | Стоящие рядом ломают одну мешающую постройку, а не каждый свою стену, и пробивают линию вглубь. |
 | 600 | Кто-то прорвался к вашей базе - другие отряды идут в тот же пролом. |
+| 650 | Когда вы бьёте по постройкам вражеской базы, до двух свободных отрядов неподалёку идут её защищать. Они возвращаются к своим делам, когда всё стихает, самое позднее через 30 секунд, а следующий вызов возможен лишь через 45 секунд - увести приманкой всю волну не выйдет. |
 | 700 | Враг запоминает, где недавно полегло много своих, и на время обходит эти места. |
 | 750 | Наземные и морские уходят из-под летящего снаряда артиллерии, если успевают. Под непрерывным огнём не топчутся, а идут дальше. |
 | 800 | Отряды отступают при больших потерях или перед более сильными юнитами, по возможности к своим турелям. |
@@ -117,16 +119,16 @@ Inspired by the [Rampant](https://mods.factorio.com/mod/Rampant) mod for Factori
 | 900 | Дальнобойные (дальность оружия от 27,5 клеток, осколки тоже помогают) расстреливают турели, не входя в их радиус. |
 | 950 | Стрелки с долгим зарядом (в обычной игре это ворон), стоя рядом, придерживают огонь и бьют залпом. |
 | 975 | Дальнобойные снимают силовые щиты издалека: купол бьют общим огнём, а те, чьи снаряды проходят сквозь щит, бьют сразу по проектору. |
-| 1000 | Умеющие взлетать перелетают стены огня, воду и стены. |
+| 1000 | Умеющие взлетать перелетают стены огня, воду и стены. Ещё они подскакивают перед самым попаданием того, что не достаёт летящих, - снаряда града или ряби, луча копейщика, - и выстрел уходит впустую. Взлетают только на уже начатый выстрел и в воздухе не могут открыть огонь; под непрерывным обстрелом на время перестают прыгать. |
 | 1100 | Пока вашей обороне не хватает энергии, для удара достаточно половины отряда. Несколько минут после такой нехватки собравшийся отряд готов подождать следующую - до 45 секунд. |
 | 1200 | Носители перевозят наземных (сначала пауков) и высаживают у цели, а при сильных повреждениях раньше. |
 | 1250 | Прицельный десант: носитель с пауком на борту летит за оборону и высаживает пассажиров рядом с генераторами, энергоузлами, батареями или подвозом боеприпасов. Они ломают это и идут дальше к ядру. Если по расчёту носитель туда не долетит, он делает обычный рейс. |
 | 1400 | Клещи: горстка дешёвых шумит на обычной дороге, а основные силы заходят с другой стороны. |
 | 1450 | Земля и воздух бьют вместе: собравшийся отряд даёт второй половине до 30 секунд, чтобы подоспеть, а пока турели заняты ею, для удара хватает половины отряда. |
 | 1500 | Под турелями со взрывами юниты расходятся пошире. |
-| 1600 | Налёты на пустые турели, энергию, подвоз боеприпасов или самое загруженное производство. |
+| 1600 | Налёты на пустые турели, энергию, подвоз боеприпасов или самое загруженное производство. Энергоузлы, питающие ваши ремонтные и ускоряющие проекторы, щиты и ремонтные блоки, - отдельная цель. |
 | 1700 | Приманки: крепкие ждут на краю дальности тяжёлой редкострельной турели, пока залп забирают дешёвые. |
-| 1800 | Несколько быстрых летунов ловят юнит игрока там, где его не прикрывают турели, часть - наперерез, и бросают погоню, когда он возвращается под них. Первыми ловят одиночек. |
+| 1800 | Несколько быстрых летунов ловят юнит игрока там, где его не прикрывают турели, часть - наперерез, и бросают погоню, когда он возвращается под них. Первыми ловят того, кто строит (и ждут с ним меньше), а среди остальных - одиночек. |
 
 Правила смотрят на характеристики юнитов и турелей, а не на названия, поэтому патчи карт и юниты из других модов тоже учитываются (проверены не все сочетания).
 

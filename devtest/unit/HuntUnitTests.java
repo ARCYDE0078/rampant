@@ -21,6 +21,11 @@ public class HuntUnitTests{
         near("уходящую вбок встречаем там, куда успеваем оба",
             (float)Math.hypot(80f, 1.5f * time), 2.5f * time);
 
+        near("обычного игрока ждут без прикрытия весь срок", HuntRules.exposure(false), HuntRules.exposure);
+        near("строящего - почти не ждут", HuntRules.exposure(true), HuntRules.builderExposure);
+        UnitTests.ok("строящего ждут меньше, а помнят о стройке дольше пауз между блоками",
+            HuntRules.builderExposure < HuntRules.exposure && HuntRules.buildMemory > HuntRules.exposure);
+
         UnitTests.ok("охота короче передышки после неё", HuntRules.duration < HuntRules.cooldown);
         UnitTests.ok("охотников не меньше двух и не больше потолка",
             HuntRules.minHunters >= 2 && HuntRules.maxHunters >= HuntRules.minHunters);

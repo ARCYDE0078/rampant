@@ -44,6 +44,8 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "raids")) suite("налёты", () -> new RaidTests(rig).run(), rig);
                 if(runs(only, "baits")) suite("приманки", () -> new BaitTests(rig).run(), rig);
                 if(runs(only, "hunt")) suite("охота", () -> new HuntTests(rig).run(), rig);
+                if(runs(only, "guard")) suite("защита базы", () -> new GuardTests(rig).run(), rig);
+                if(runs(only, "hop")) suite("подскок", () -> new HopTests(rig).run(), rig);
                 if(runs(only, "brain")) suite("мозг", () -> new BrainTests(rig).run(), rig);
             }finally{
                 Log.info("[RAMPANTTEST] ИТОГ: @ прошло, @ упало", rig.passed, rig.failed);

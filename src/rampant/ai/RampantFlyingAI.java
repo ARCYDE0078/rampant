@@ -4,6 +4,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.util.*;
 import mindustry.ai.types.*;
+import mindustry.entities.*;
 import mindustry.gen.*;
 import mindustry.world.meta.*;
 import rampant.*;
@@ -18,7 +19,7 @@ import static mindustry.world.meta.BlockFlag.*;
 /**
  * Летающий ИИ игры, который выбирает, какую из подходящих целей меньше прикрывают, и летит к ней
  * в обход зенитных турелей. Перед огнём ждёт свой отряд, вблизи цели атакует как обычно. Умеющий
- * носить сперва перевозит наземных.
+ * носить сперва перевозит наземных. Когда бьют по своей базе неподалёку, может отвлечься на защиту.
  */
 public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
@@ -50,6 +51,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     private @Nullable Building goal;
     /** Долетели и атакуем: цель не меняем, пока она жива и рядом. */
     private boolean engaged, routing, holding, fleeing;
+    /** Летел ли на последнем ходу защищать свою базу. */
+    private boolean defending;
     /** Идёт ли в налёт: живёт до следующего хода, по нему же в начале тика наводится оружие. */
     private boolean raiding;
 
@@ -81,6 +84,16 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     @Override
     public boolean canRaid(){
         return !transport.busy() && unit.type.targetGround && KiteSteering.reach(unit) > 0f;
+    }
+
+    @Override
+    public boolean canGuard(){
+        return !transport.busy();
+    }
+
+    /** Летел ли на последнем ходу защищать свою базу. */
+    public boolean defending(){
+        return defending;
     }
 
     @Override
@@ -121,7 +134,7 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     @Override
     public void updateMovement(){
         slot = null;
-        routing = holding = fleeing = false;
+        routing = holding = fleeing = defending = false;
         raiding = brain.squads.raids.raiding(this, unit);
 
         //за новую перевозку не берётся тот, чей отряд отступает, идёт до конца или в налёте;
@@ -144,6 +157,15 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         if(refuge != null && RetreatSteering.step(brain, this, this, unit, refuge)){
             forget();
             fleeing = true;
+            return;
+        }
+
+        Guards.Alarm alarm = brain.squads.guards.order(this, unit);
+        if(alarm != null){
+            forget();
+            planTimer = 0f;
+            defending = true;
+            defend(alarm);
             return;
         }
 
@@ -204,10 +226,42 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         }
         unloadPayloads();
         brain.squads.hunts.aim(this, unit, move).sub(unit).setLength(prefSpeed());
+        dash();
+    }
+
+    /** Летит по направлению move, сворачивая от зениток и не слипаясь с соседями. */
+    private void dash(){
         skirt(move);
         unit.lookAt(move.angle());
         SpreadSteering.apply(brain, unit, move);
         unit.movePref(move);
+    }
+
+    /** Защита базы: обидчика атакуем как обычно, а без него держимся у разбитого. */
+    private void defend(Guards.Alarm alarm){
+        Teamc foe = alarm.foe();
+        if(foe != null && !Guards.hits(unit.type, foe)) foe = null;
+        if(foe != null){
+            target = foe;
+            float size = foe instanceof Sized sized ? sized.hitSize() : 0f;
+            if(unit.within(foe, unit.range() + size / 2f)){
+                super.updateMovement();
+                return;
+            }
+            move.set(foe.getX(), foe.getY());
+        }else{
+            move.set(alarm.x(), alarm.y());
+            if(unit.within(move.x, move.y, GuardRules.standRadius * 2f)){
+                //обычный ИИ без цели увёл бы к чужому ядру - зависаем сами
+                if(unit.type.omniMovement) moveTo(rally.set(move), GuardRules.standRadius);
+                else circle(rally.set(move));
+                faceTarget();
+                return;
+            }
+        }
+        unloadPayloads();
+        move.sub(unit).setLength(prefSpeed());
+        dash();
     }
 
     /** Впереди зенитки - берём в сторону, насколько нужно, но не назад. */

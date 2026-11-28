@@ -15,6 +15,10 @@ public final class HuntRules{
     public static final float minSpeed = 1.5f;
     /** Столько тиков юнит игрока должен пробыть без прикрытия: пролетающего мимо дыры не ловят. */
     public static final float exposure = 60f * 2f;
+    /** Строящего ждать почти незачем: он занят и далеко не денется, а стройку важно сорвать. */
+    public static final float builderExposure = 45f;
+    /** Столько после последней стройки игрок ещё считается строящим: паузы между блоками не в счёт. */
+    public static final float buildMemory = 60f * 3f;
     /** Столько тиков добыча под турелями - и охота окончена. */
     public static final float coverGrace = 60f;
     /** Столько тиков охотник сам под огнём - и он выходит из охоты. */
@@ -28,6 +32,11 @@ public final class HuntRules{
     public static final float cutoffAhead = 96f;
 
     private HuntRules(){}
+
+    /** Сколько тиков юнит этого игрока должен пробыть без прикрытия, чтобы начать на него охоту. */
+    public static float exposure(boolean building){
+        return building ? builderExposure : exposure;
+    }
 
     /**
      * Через сколько тиков юнит со скоростью speed догонит добычу, если та не свернёт.

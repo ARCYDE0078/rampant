@@ -15,8 +15,8 @@ import static mindustry.Vars.*;
 
 /**
  * Охота на юнит игрока: несколько быстрых летунов ловят его там, где их не достают турели, и бросают,
- * как только он под них возвращается. На каждого игрока - не больше одной охоты, и первыми ловят одиночек.
- * Охотники на это время не состоят в отрядах.
+ * как только он под них возвращается. На каждого игрока - не больше одной охоты. Первыми ловят тех, кто
+ * строит (их и ждут меньше), а среди равных - одиночек. Охотники на это время не состоят в отрядах.
  */
 public final class Hunts{
     public static final class Hunt{
@@ -54,6 +54,8 @@ public final class Hunts{
     private final IntFloatMap readyAt = new IntFloatMap();
     /** С какого момента юнит игрока без прикрытия: игрок и команда охотников -> время. */
     private final IntFloatMap openSince = new IntFloatMap();
+    /** Когда игрок в последний раз строил: номер игрока -> время. */
+    private final IntFloatMap builtAt = new IntFloatMap();
     private final Seq<Player> order = new Seq<>();
     private final FloatSeq loneliness = new FloatSeq();
     private final Seq<Member> pool = new Seq<>();
@@ -72,6 +74,7 @@ public final class Hunts{
         list.clear();
         readyAt.clear();
         openSince.clear();
+        builtAt.clear();
     }
 
     /** Раз в обход отрядов, до набора новичков: отпущенные тут же найдут себе отряд. */
@@ -90,7 +93,8 @@ public final class Hunts{
         }
 
         if(Groups.player.size() == 0) return;
-        sortByLoneliness();
+        noteBuilders(now);
+        sortByPriority(now);
         for(int i = 0; i < brain.intels.size; i++){
             Team team = brain.intels.get(i).team;
             for(int j = 0; j < order.size; j++) consider(squads, team, order.get(j), now);
@@ -187,8 +191,21 @@ public final class Hunts{
         hunt.hunters.clear();
     }
 
-    /** Игроки с юнитами, начиная с тех, у кого свои дальше всего. */
-    private void sortByLoneliness(){
+    private void noteBuilders(float now){
+        for(int i = 0; i < Groups.player.size(); i++){
+            Player player = Groups.player.index(i);
+            Unit unit = player.unit();
+            if(unit != null && unit.isAdded() && unit.activelyBuilding()) builtAt.put(player.id, now);
+        }
+    }
+
+    /** Строит или только что строил. */
+    private boolean building(Player player, float now){
+        return builtAt.containsKey(player.id) && now - builtAt.get(player.id, 0f) <= HuntRules.buildMemory;
+    }
+
+    /** Игроки с юнитами: сперва строящие, а внутри каждой половины - начиная с тех, у кого свои дальше всего. */
+    private void sortByPriority(float now){
         order.clear();
         loneliness.clear();
         for(int i = 0; i < Groups.player.size(); i++){
@@ -201,8 +218,13 @@ public final class Hunts{
                 if(j == i || other == null || !other.isAdded() || other.team != unit.team) continue;
                 nearest = Math.min(nearest, unit.dst2(other));
             }
+            boolean builds = building(player, now);
             int at = 0;
-            while(at < order.size && loneliness.get(at) >= nearest) at++;
+            while(at < order.size){
+                boolean other = building(order.get(at), now);
+                if(other == builds ? loneliness.get(at) < nearest : builds) break;
+                at++;
+            }
             order.insert(at, player);
             loneliness.insert(at, nearest);
         }
@@ -216,7 +238,8 @@ public final class Hunts{
             return;
         }
         if(!openSince.containsKey(key)) openSince.put(key, now);
-        if(now - openSince.get(key, now) < HuntRules.exposure || now < readyAt.get(player.id, 0f)) return;
+        if(now - openSince.get(key, now) < HuntRules.exposure(building(player, now))
+            || now < readyAt.get(player.id, 0f)) return;
         for(int i = 0; i < list.size; i++){
             if(list.get(i).player == player) return;
         }

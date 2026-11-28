@@ -85,7 +85,7 @@ public class Hud{
 
         if(brain.uses(Tactic.rally) || brain.uses(Tactic.support) || brain.uses(Tactic.callBreach)
             || brain.uses(Tactic.retreat) || brain.uses(Tactic.kiting) || brain.uses(Tactic.novaFlight)
-            || brain.uses(Tactic.sabotage)) appendSquads();
+            || brain.uses(Tactic.sabotage) || brain.uses(Tactic.guard)) appendSquads();
         if(brain.uses(Tactic.transport)) appendCarriers();
 
         text.append(Core.bundle.get("rampant.hud.perf"));
@@ -146,6 +146,7 @@ public class Hud{
             else calls++;
         }
         text.append(Core.bundle.format("rampant.hud.spots", breaches, calls)).append('\n');
+        if(brain.uses(Tactic.guard)) appendGuards();
         if(brain.uses(Tactic.pincers)) appendPincers();
         if(brain.uses(Tactic.sabotage)) appendRaids();
         if(brain.uses(Tactic.rotation)) text.append(Core.bundle.format("rampant.hud.rotation", mending)).append('\n');
@@ -157,6 +158,16 @@ public class Hud{
         if(brain.uses(Tactic.bait)){
             text.append(Core.bundle.format("rampant.hud.baits", waiting, brain.squads.baits.posts())).append('\n');
         }
+    }
+
+    private void appendGuards(){
+        int alarms = 0, defenders = 0;
+        for(Guards.Alarm alarm : brain.squads.guards.list()){
+            if(!alarm.active()) continue;
+            alarms++;
+            for(Squad squad : alarm.squads()) defenders += squad.size();
+        }
+        text.append(Core.bundle.format("rampant.hud.guard", alarms, defenders)).append('\n');
     }
 
     private void appendRaids(){

@@ -34,12 +34,15 @@ final class Dodge{
     private float spent;
     private boolean fed;
 
-    /** @return true - в этот ход юнит уходит из-под снаряда или пережидает его */
-    boolean step(Brain brain, Unit unit){
+    /**
+     * @param hops от снарядов, не достающих летящих, юнит спасается подскоком
+     * @return true - в этот ход юнит уходит из-под снаряда или пережидает его
+     */
+    boolean step(Brain brain, Unit unit, boolean hops){
         float speed = unit.speed();
         if(!(speed > 0.01f)) return false;
         Shells.Shell shell = !fed && brain.uses(Tactic.dodge) && !unit.isFlying()
-            ? threat(brain.shells, unit, speed) : null;
+            ? threat(brain.shells, unit, speed, hops) : null;
         if(shell == null || besideDeep(unit)){
             course.set(unit.vel).scl(1f / speed).limit(1f);
             calm();
@@ -111,7 +114,8 @@ final class Dodge{
         float penalty = 0f;
         for(int i = 0; i < shells.size(); i++){
             Shells.Shell other = shells.get(i);
-            if(other == threat || other.team == unit.team.id || Math.abs(other.lands - threat.lands) > together) continue;
+            if(other == threat || other.fresh || other.team == unit.team.id
+                || Math.abs(other.lands - threat.lands) > together) continue;
             if(DodgeRules.hits(x - other.x, y - other.y, DodgeRules.danger(other.radius, unit.hitSize))){
                 penalty += radius * 2f;
             }
@@ -129,11 +133,11 @@ final class Dodge{
      * Самый скорый из чужих снарядов, под который юнит попадёт и от которого может спастись:
      * либо он уже в зоне и успевает выйти, либо придёт туда своим ходом как раз к падению.
      */
-    private @Nullable Shells.Shell threat(Shells shells, Unit unit, float speed){
+    private @Nullable Shells.Shell threat(Shells shells, Unit unit, float speed, boolean hops){
         Shells.Shell worst = null;
         for(int i = 0; i < shells.size(); i++){
             Shells.Shell shell = shells.get(i);
-            if(shell.team == unit.team.id) continue;
+            if(shell.team == unit.team.id || shell.fresh || (hops && shell.groundOnly)) continue;
             float left = shell.lands - Time.time;
             if(!(left > 0f) || (worst != null && shell.lands >= worst.lands)) continue;
             float danger = DodgeRules.danger(shell.radius, unit.hitSize);

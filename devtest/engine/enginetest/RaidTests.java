@@ -52,6 +52,7 @@ public class RaidTests{
             unreachable();
             farAway();
             power();
+            supportNodes();
             supply();
             quiet();
             air();
@@ -521,6 +522,69 @@ public class RaidTests{
         rig.ok("генераторы разгромлены", destroyed(generators) == 3, destroyed(generators));
         run(400);
         rig.ok("турель осталась без питания", gone(arc) || intel().raids.emptied(arc.pos()));
+    }
+
+    /**
+     * Узел с ремонтом и ускорением вдали от всяких турелей. Двух генераторов самих по себе на налёт мало
+     * (сеть не питает оборону), так что всё решают блоки поддержки.
+     */
+    private Building[] supportGrid(boolean powered, Block... supports){
+        map(Tactic.sabotage);
+        Building hub = rig.place(Blocks.powerNodeLarge, 44, 76, Team.sharded);
+        Seq<Building> out = Seq.with(hub);
+        for(int i = 0; i < supports.length; i++){
+            Building support = rig.place(supports[i], 49, 74 + i * 4, Team.sharded);
+            hub.configureAny(support.pos());
+            out.add(support);
+        }
+        if(powered){
+            for(int i = 0; i < 2; i++){
+                Building generator = rig.place(Blocks.rtgGenerator, 39, 73 + i * 5, Team.sharded);
+                Rig.fill(generator, Items.thorium);
+                hub.configureAny(generator.pos());
+            }
+        }
+        for(Building b : out) b.maxHealth = b.health = 600f;
+        run(90);
+        return out.toArray(Building.class);
+    }
+
+    private float markAt(Building build){
+        for(RaidIntel.Mark mark : intel().raids.marks){
+            if(mark.pos == build.pos()) return mark.value;
+        }
+        return 0f;
+    }
+
+    private void supportNodes(){
+        Building[] bare = supportGrid(true);
+        rig.ok("простой узел вне сети обороны - не цель", markAt(bare[0]) == 0f, markAt(bare[0]));
+        horde(UnitTypes.mace, 6);
+        rig.ok("и налёта на такую сеть нет", await(900) == null);
+
+        Building[] dead = supportGrid(false, Blocks.mendProjector);
+        rig.ok("узел без энергии - не цель: поддержка и так стоит", markAt(dead[0]) == 0f, markAt(dead[0]));
+
+        Building[] one = supportGrid(true, Blocks.mendProjector);
+        float mend = markAt(one[0]);
+        rig.ok("узел, от которого работает ремонтный проектор, - цель",
+            Math.abs(mend - RaidRules.powerNode(false, 1)) < 0.01f, mend, one[1].power.status);
+        Building[] other = supportGrid(true, Blocks.shockwaveTower);
+        rig.ok("то же с волновой башней", markAt(other[0]) >= RaidRules.minValue, markAt(other[0]));
+
+        Building[] two = supportGrid(true, Blocks.mendProjector, Blocks.overdriveProjector);
+        float both = markAt(two[0]);
+        rig.ok("с ремонтом и ускорением узел ещё ценнее",
+            Math.abs(both - RaidRules.powerNode(false, 2)) < 0.01f && both > mend, both);
+        horde(UnitTypes.mace, 6);
+        Raids.Plan plan = await(900);
+        rig.ok("и на него идут налётом", plan != null && targets(plan, two[0]),
+            plan == null ? "-" : plan.targets().size);
+        if(plan == null) return;
+        for(int i = 0; i < 6000 && active() != null; i++) tick(i);
+        rig.ok("узел разгромлен - ремонт с ускорением встали",
+            gone(two[0]) && (gone(two[1]) || two[1].power.status < 0.01f)
+            && (gone(two[2]) || two[2].power.status < 0.01f));
     }
 
     private void supply(){

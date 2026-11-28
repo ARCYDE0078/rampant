@@ -25,4 +25,9 @@ public interface SquadMember extends UnitController, Routes.Routed{
     default boolean canHunt(){
         return false;
     }
+
+    /** Пойдёт ли защищать свою базу, когда позовут: смертники и перевозчики заняты своим. */
+    default boolean canGuard(){
+        return false;
+    }
 }

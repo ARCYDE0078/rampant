@@ -20,6 +20,10 @@ public class Shells{
         public float x, y, radius, vx, vy;
         /** Когда упадёт, в тиках по {@link Time#time}. */
         public float lands;
+        /** Только что выпущен: уклонение таких ещё не замечает. */
+        public boolean fresh;
+        /** Взрыв не достаёт летящих. */
+        public boolean groundOnly;
     }
 
     /** Записи переиспользуются: в силе только первые count. */
@@ -53,7 +57,7 @@ public class Shells{
         if(!(bullet.type instanceof ArtilleryBulletType type) || !type.collidesGround
             || !(type.splashDamage > 0f) || !(type.splashDamageRadius > 0f)) return;
         float left = bullet.lifetime - bullet.time;
-        if(bullet.time < DodgeRules.reaction || !(left > 0f)) return;
+        if(!(left > 0f)) return;
 
         if(count == pool.size) pool.add(new Shell());
         Shell shell = pool.get(count++);
@@ -65,5 +69,7 @@ public class Shells{
         shell.vy = bullet.vel.y;
         shell.radius = type.splashDamageRadius;
         shell.lands = Time.time + left;
+        shell.fresh = bullet.time < DodgeRules.reaction;
+        shell.groundOnly = !type.collidesAir;
     }
 }

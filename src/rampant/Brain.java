@@ -44,6 +44,8 @@ public class Brain{
     public final Mines mines = new Mines();
     /** Летящие снаряды артиллерии, от которых можно уйти. */
     public final Shells shells = new Shells();
+    /** Заряжающиеся турели, от выстрела которых можно подскочить. */
+    public final Charges charges = new Charges();
     /** Какие постройки сейчас проламывают сообща. */
     public final Breaches breaches = new Breaches();
     /** Хватает ли энергии обороне, с которой воюет враг. */
@@ -94,6 +96,7 @@ public class Brain{
         shields.clear();
         breaches.reset();
         shells.clear();
+        charges.clear();
         mines.clear();
         power.clear();
         timer = takeoverTimer = 0f;
@@ -166,8 +169,11 @@ public class Brain{
         else mines.clear();
         routes.mines = mines;
         routes.update(Time.delta, intels);
-        if(uses(Tactic.dodge)) shells.update(Time.delta);
+        //снаряды нужны и тем, кто уклоняется, и тем, кто подскакивает
+        if(uses(Tactic.dodge) || uses(Tactic.novaFlight)) shells.update(Time.delta);
         else shells.clear();
+        if(uses(Tactic.novaFlight)) charges.update(Time.delta, intels);
+        else charges.clear();
 
         timer += Time.delta;
         if(timer < phaseTicks) return;
@@ -273,6 +279,13 @@ public class Brain{
 
     public void onBlockDestroyed(Building build){
         if(active() && build != null) squads.buildingLost(build);
+    }
+
+    /** Пуля попала по постройке. Бывает много раз за кадр: сперва отсеиваем попадания по своим же. */
+    public void onBuildDamaged(Building build, Bullet source){
+        if(build != null && source != null && source.team != build.team && active()){
+            squads.buildingDamaged(build, source);
+        }
     }
 
     public void onWave(){

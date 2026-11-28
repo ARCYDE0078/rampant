@@ -4,6 +4,8 @@ import arc.struct.*;
 import mindustry.game.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.world.*;
+import mindustry.world.blocks.defense.*;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.power.*;
 import mindustry.world.blocks.production.*;
@@ -56,6 +58,7 @@ public final class RaidIntel{
     /** Середины, вокруг которых веса набралось на налёт. Считаются раз за сбор целей: отряды спрашивают часто. */
     private final IntSeq centers = new IntSeq();
     private final IntSet listed = new IntSet();
+    private final Seq<Building> connected = new Seq<>();
 
     RaidIntel(Intel intel){
         this.intel = intel;
@@ -180,7 +183,8 @@ public final class RaidIntel{
             float output = ((PowerGenerator)build.block).powerProduction * 60f;
             mark(build, RaidRules.generator(output, fed, generator.productionEfficiency > 0f), Kind.power);
         }else if(build.block instanceof PowerNode || build.block instanceof BeamNode){
-            if(fed && build.power.links.size >= RaidRules.nodeLinks) mark(build, RaidRules.node, Kind.power);
+            float value = RaidRules.powerNode(fed && build.power.links.size >= RaidRules.nodeLinks, supported(build));
+            if(value > 0f) mark(build, value, Kind.power);
         }else if(build.block instanceof Battery){
             if(fed) mark(build, RaidRules.battery, Kind.power);
         }else if(build instanceof Drill.DrillBuild drill){
@@ -197,6 +201,26 @@ public final class RaidIntel{
         }else if(build.block instanceof UnitBlock || build.block instanceof UnitAssembler){
             producer(build, 0f, RaidRules.unitNoise, build.efficiency > 0f, first, ticks);
         }
+    }
+
+    /** Сколько блоков поддержки подключено прямо к узлу и получает от него энергию. */
+    private int supported(Building node){
+        int count = 0;
+        node.getPowerConnections(connected);
+        for(int i = 0; i < connected.size; i++){
+            Building other = connected.get(i);
+            //в мёртвой сети блок и так не работает - рвать там нечего
+            if(support(other.block) && other.block.consPower != null && other.power.status > 0.01f) count++;
+        }
+        connected.clear();
+        return count;
+    }
+
+    /** То, что чинит, ускоряет или прикрывает щитом оборону. */
+    private static boolean support(Block block){
+        return block instanceof MendProjector || block instanceof RegenProjector || block instanceof OverdriveProjector
+            || block instanceof ForceProjector || block instanceof BaseShield || block instanceof ShockwaveTower
+            || block instanceof BuildTurret || block instanceof RepairTurret || block instanceof RepairTower;
     }
 
     private boolean suppliesAmmo(GenericCrafter block){

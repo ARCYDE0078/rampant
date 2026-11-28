@@ -31,7 +31,8 @@ public class Overlay{
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
         carryColor = Color.valueOf("a98bff"), flankColor = Color.valueOf("4a7bff"),
         decoyColor = Color.valueOf("b0ff3d"), raidColor = Color.valueOf("12d6a0"),
-        baitColor = Color.valueOf("ffc8a0"), mendColor = Color.valueOf("c99366");
+        baitColor = Color.valueOf("ffc8a0"), mendColor = Color.valueOf("c99366"),
+        guardColor = Color.valueOf("ff5fb0");
 
     private final Brain brain;
 
@@ -155,9 +156,9 @@ public class Overlay{
      * саппортов к тем, кого они прикрывают. Красный крест - пролом, оранжевое кольцо - зов о помощи.
      * Белая линия с квадратом - куда отряд отходит, красный треугольник - идёт до конца. Розовый пунктир -
      * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает. Ромб у отряда -
-     * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт. Знак паузы над юнитом -
-     * пережидает тяжёлый залп, пока вперёд идут дешёвые. Коричневая линия с крестиком над юнитом - раненый
-     * отходит к лекарю.
+     * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт, малиновый - защита
+     * своей базы (малиновое кольцо - где по ней бьют). Знак паузы над юнитом - пережидает тяжёлый залп, пока
+     * вперёд идут дешёвые. Коричневая линия с крестиком над юнитом - раненый отходит к лекарю.
      */
     private void drawSquads(){
         for(Squad squad : brain.squads.list()){
@@ -181,7 +182,8 @@ public class Overlay{
             }
             if(squad.role() != Squad.Role.none){
                 Draw.color(squad.role() == Squad.Role.flank ? flankColor
-                    : squad.role() == Squad.Role.raid ? raidColor : decoyColor, 0.95f);
+                    : squad.role() == Squad.Role.raid ? raidColor
+                    : squad.role() == Squad.Role.guard ? guardColor : decoyColor, 0.95f);
                 Lines.stroke(2.5f);
                 Lines.square(squad.x(), squad.y(), 22f, 45f);
             }
@@ -215,6 +217,12 @@ public class Overlay{
                 Draw.color(callColor);
                 Lines.circle(spot.x(), spot.y(), 18f);
             }
+        }
+
+        Draw.color(guardColor);
+        Lines.stroke(3f);
+        for(Guards.Alarm alarm : brain.squads.guards.list()){
+            if(alarm.active()) Lines.circle(alarm.x(), alarm.y(), 24f);
         }
     }
 

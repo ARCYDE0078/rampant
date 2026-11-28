@@ -41,6 +41,7 @@ public class Squads{
     public final Baits baits;
     public final Hunts hunts;
     public final Rotation rotation;
+    public final Guards guards;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -54,6 +55,7 @@ public class Squads{
         baits = new Baits(brain);
         hunts = new Hunts(brain);
         rotation = new Rotation(brain);
+        guards = new Guards(brain);
     }
 
     /** Новая карта. */
@@ -68,6 +70,7 @@ public class Squads{
         raids.reset();
         baits.reset();
         hunts.reset();
+        guards.reset();
         for(int i = 0; i < list.size; i++){
             Seq<Member> members = list.get(i).members;
             for(int j = 0; j < members.size; j++) forget(members.get(j));
@@ -92,8 +95,8 @@ public class Squads{
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
             && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
             && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait) && !brain.uses(Tactic.hunt)
-            && !brain.uses(Tactic.rotation)){
-            if(list.size > 0 || hunts.list().size > 0) release();
+            && !brain.uses(Tactic.rotation) && !brain.uses(Tactic.guard)){
+            if(list.size > 0 || hunts.list().size > 0 || guards.list().size > 0) release();
             hotspots.clear();
             timer = 0f;
             return;
@@ -115,6 +118,8 @@ public class Squads{
             Squad squad = list.get(i);
             measure(squad);
         }
+        //раньше клещей и налётов: отбиться важнее, чем затеять новое
+        guards.update(this, list, now);
         pincers.update(this, list, now);
         raids.update(this, list, now);
         baits.update();
@@ -385,9 +390,9 @@ public class Squads{
         }
 
         boolean answering = brain.uses(Tactic.callBreach);
-        //заходящие в обход и налётчики к проломам не сворачивают: их увело бы от собственной задачи
+        //заходящие в обход, налётчики и защитники к проломам не сворачивают: их увело бы от собственной задачи
         squad.rush = answering && !squad.flying() && squad.role != Squad.Role.flank && squad.role != Squad.Role.raid
-            ? breachFor(squad) : null;
+            && squad.role != Squad.Role.guard ? breachFor(squad) : null;
 
         if(squad.state == Squad.State.gather){
             if(!brain.uses(Tactic.rally)){
@@ -712,8 +717,9 @@ public class Squads{
         Squad squad = m.squad;
         if(squad == null || m.unit != unit) return false;
         if(front) squad.lastFront = squad.lastDanger = now;
-        //под огнём не стоят никогда; приманка не стоит вовсе - её дело шуметь
-        if(!safeHere || m.anchor() != null || !brain.uses(Tactic.rally) || squad.role == Squad.Role.decoy) return false;
+        //под огнём не стоят никогда; приманка не стоит вовсе - её дело шуметь, а защитникам ждать некогда
+        if(!safeHere || m.anchor() != null || !brain.uses(Tactic.rally) || squad.role == Squad.Role.decoy
+            || squad.role == Squad.Role.guard) return false;
 
         if(squad.state == Squad.State.march){
             if(!front || squad.eligible < SquadRules.minToRally) return false;
@@ -795,6 +801,11 @@ public class Squads{
             hotspots.add(Hotspots.Kind.call, unit.team.id, unit.x, unit.y,
                 1f + (float)Math.sqrt(unit.type.health) / 20f, now);
         }
+    }
+
+    /** Пуля попала по постройке: если это база врага, тот может позвать защитников. */
+    public void buildingDamaged(Building build, Bullet source){
+        if(brain.uses(Tactic.guard)) guards.damaged(build, source, now);
     }
 
     /** Разрушена какая-то постройка: если рядом враги её владельца, это их пролом. */

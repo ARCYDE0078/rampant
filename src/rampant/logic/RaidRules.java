@@ -21,6 +21,11 @@ public final class RaidRules{
     /** Узлы и батареи ценны только в сети, питающей оборону. Узел - с таким числом связей. */
     public static final float node = 4f, battery = 3f;
     public static final int nodeLinks = 3;
+    /**
+     * Узел, от которого работает поддержка обороны: ремонт, ускорение, щиты. Уже первый такой блок делает
+     * узел самостоятельной целью, каждый следующий добавляет немного.
+     */
+    public static final float supportFirst = 10f, supportMore = 3f, supportMax = 19f;
     /** Подвоз боеприпасов: бур, добывающий то, чем стреляют турели, и завод, который это делает. */
     public static final float ammoDrill = 4f, ammoFactory = 8f;
     /** «Шум» работающего производства. Он добавляется к весу и не зависит от обороны. */
@@ -75,6 +80,18 @@ public final class RaidRules{
         value = Math.max(generatorMin, Math.min(generatorMax, value));
         if(!feedsDefense) value *= otherGrid;
         return working ? value : value * idleGenerator;
+    }
+
+    /**
+     * Вес силового узла; 0 - не цель.
+     *
+     * @param defense узел с несколькими связями в сети, питающей турели
+     * @param support сколько работающих блоков поддержки подключено прямо к нему
+     */
+    public static float powerNode(boolean defense, int support){
+        float value = defense ? node : 0f;
+        if(support > 0) value += Math.min(supportMax, supportFirst + (support - 1) * supportMore);
+        return value;
     }
 
     /** Сглаженная доля времени, что постройка работает: от 0 до 1. */

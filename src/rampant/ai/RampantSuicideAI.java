@@ -33,7 +33,7 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
         //кому есть кого подорвать, тот не ждёт и не уворачивается
         boolean busy = Units.closestTarget(unit.team, unit.x, unit.y, unit.range()) != null;
         awaiting = !busy && ride.awaited(brain, unit);
-        dodging = !busy && !awaiting && dodge.step(brain, unit);
+        dodging = !busy && !awaiting && dodge.step(brain, unit, false);
         if(awaiting || dodging){
             unit.controlWeapons(false, false);
         }else{

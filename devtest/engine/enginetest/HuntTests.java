@@ -5,6 +5,7 @@ import arc.func.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import mindustry.content.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.type.*;
@@ -30,6 +31,8 @@ public class HuntTests{
     /** Кого держим на месте. Юнит стенда сам никуда не летит, но пули его толкают. */
     private final Seq<Unit> pinned = new Seq<>();
     private final FloatSeq pins = new FloatSeq();
+    /** Кто всё время что-то строит рядом с собой. */
+    private final Seq<Unit> builders = new Seq<>();
     private int clock;
 
     public HuntTests(Rig rig){
@@ -53,6 +56,8 @@ public class HuntTests{
             unfit();
             ownTurret();
             loneFirst();
+            builderSooner();
+            builderFirst();
         }finally{
             clear();
             brain.routes.setExecutor(null);
@@ -66,6 +71,7 @@ public class HuntTests{
         turrets.clear();
         pinned.clear();
         pins.clear();
+        builders.clear();
     }
 
     private void begin(Tactic upTo){
@@ -135,6 +141,12 @@ public class HuntTests{
 
     private void tick(){
         if(clock++ % 60 == 0) for(Building turret : turrets) Rig.fill(turret, Items.copper);
+        for(Unit unit : builders){
+            //в ядре пусто, так что план висит недостроенным; пропал - ставим снова
+            if(!unit.isBuilding()){
+                unit.addBuild(new BuildPlan(unit.tileX() + 3, unit.tileY(), 0, Blocks.titaniumWall));
+            }
+        }
         hold();
         squads.tick();
         hold();
@@ -364,6 +376,49 @@ public class HuntTests{
         flock(UnitTypes.flare, 4, preyX, preyY + 35);
         int began = until(400, () -> !hunts().isEmpty());
         rig.ok("за турелью с игроком не охотятся", began < 0 && player.unit() instanceof BlockUnitc, began);
+    }
+
+    /** Пока игрок строит, охоту на него начинают почти сразу. */
+    private void builderSooner(){
+        begin(Tactic.hunt);
+        player(UnitTypes.alpha, preyX, preyY);
+        flock(UnitTypes.flare, 6, flockX, flockY);
+        int idle = until(500, () -> !hunts().isEmpty());
+
+        begin(Tactic.hunt);
+        Unit builder = player(UnitTypes.alpha, preyX, preyY).unit();
+        builders.add(builder);
+        flock(UnitTypes.flare, 6, flockX, flockY);
+        int busy = until(500, () -> !hunts().isEmpty());
+        rig.ok("за строящим бросаются раньше, чем за праздным", idle >= 0 && busy >= 0
+            && busy < HuntRules.exposure - 15f && busy + 45 <= idle && builder.activelyBuilding(), idle, busy);
+    }
+
+    /** Из нескольких игроков первым ловят того, кто строит, даже если другой - одиночка. */
+    private void builderFirst(){
+        Unit plain = chosen(false);
+        rig.ok("из тех же троих без стройки ловят одиночку", plain != null && plain == players.get(2).unit());
+        Unit pick = chosen(true);
+        rig.ok("первым ловят строящего, а не одиночку", pick != null && pick == players.get(0).unit());
+    }
+
+    /**
+     * Двое рядом и одиночка. Летуны появляются, когда все трое давно без прикрытия: выбирать приходится из
+     * всех сразу, и одним коротким ожиданием строящего это не объяснить.
+     *
+     * @param building строит ли первый из пары
+     * @return кого стали ловить, или null
+     */
+    private Unit chosen(boolean building){
+        begin(Tactic.hunt);
+        Unit first = player(UnitTypes.alpha, preyX - 4, preyY + 20).unit();
+        player(UnitTypes.alpha, preyX + 2, preyY + 20);
+        player(UnitTypes.alpha, preyX, preyY);
+        if(building) builders.add(first);
+        ticks((int)HuntRules.exposure + 90);
+        flock(UnitTypes.flare, 4, flockX, flockY);
+        int began = until(500, () -> !hunts().isEmpty());
+        return began < 0 ? null : hunts().first().prey();
     }
 
     /** Из нескольких игроков ловят одиночку, даже если пара ближе. */

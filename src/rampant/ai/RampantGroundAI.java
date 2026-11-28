@@ -22,7 +22,9 @@ import static mindustry.Vars.*;
 /**
  * Обычный наземный ИИ игры, но дорогу к ядру выбирает в обход турелей, копится с отрядом перед
  * огнём и отступает вместе с ним. Саппорт держится за спиной у крепкого союзника, а дальнобойный
- * расстреливает турели, оставаясь вне их досягаемости. Умеющий взлетать перелетает оборону.
+ * расстреливает турели, оставаясь вне их досягаемости. Умеющий взлетать перелетает оборону и
+ * подскакивает от огня, не достающего летящих. Когда бьют по своей базе неподалёку, ближние отряды
+ * ненадолго идут отбиваться.
  */
 public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final Brain brain;
@@ -30,7 +32,11 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final SupportSteering support;
     private final KiteSteering kite;
     private final FlightSteering flight;
+    private final HopSteering hop = new HopSteering();
     private final RotationSteering mend = new RotationSteering();
+    private final GuardSteering defence = new GuardSteering();
+    /** Шёл ли на последнем ходу защищать свою базу. */
+    private boolean defending;
     private final Member member = new Member(this);
     private final Ride ride = new Ride();
     private final Volleys.Seat seat = new Volleys.Seat();
@@ -83,12 +89,26 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     @Override
     public void updateMovement(){
-        dodging = dodge.step(brain, unit);
+        float height = unit.elevation;
+        hop.step(brain, unit);
+        flight.hopping = hop.active;
+        drive();
+        //высота в подскоке - после всего остального: обычный ИИ сажает летящего каждый ход, и так
+        //посадка гасила бы подъём
+        if(hop.active){
+            unit.elevation = height;
+            unit.updateBoosting(hop.rising);
+        }
+    }
+
+    /** Всё, кроме высоты в подскоке. */
+    private void drive(){
+        dodging = dodge.step(brain, unit, hop.ready(brain, unit));
         if(dodging){
             //боевые решения остаются прежними: орудия бьют туда же, просто с другого места
             steering.clear();
             flight.clear();
-            following = fleeing = flightRouting = going = awaiting = sliding = mending = attending = false;
+            following = fleeing = flightRouting = going = awaiting = sliding = mending = attending = defending = false;
             faceTarget();
             watch.update(Time.delta, unit.x, unit.y, false);
             return;
@@ -96,6 +116,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         steering.clear();
         flight.clear();
         following = fleeing = kiting = flightRouting = going = awaiting = assaulting = sliding = mending = attending = false;
+        defending = false;
         Building previous = prey;
         prey = null;
         act(previous);
@@ -164,6 +185,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 }
             }
             if(raiding && raid(previous, mission)) return;
+            if(!raiding && !leashed && guard()) return;
             if(!raiding && !leashed && snipe(null)) return;
             if(!raiding && brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
                 && !brain.squads.charging(this, unit) && flight.step(this, unit)){
@@ -199,10 +221,22 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         return true;
     }
 
+    /** Позваны отбивать свою базу. @return false - не позваны или дороги туда нет */
+    private boolean guard(){
+        Guards.Alarm alarm = brain.squads.guards.order(this, unit);
+        if(alarm == null || !defence.step(this, unit, alarm)) return false;
+        if(defence.foe != null) target = defence.foe;
+        faceTarget();
+        defending = true;
+        going = defence.walking;
+        flight.settle(this, unit, !defence.walking);
+        return true;
+    }
+
     /** Выбирает, какую постройку на дороге ломать вместе с соседями. */
     private void assault(){
         float reach = KiteSteering.reach(unit);
-        if(!brain.uses(Tactic.breach) || reach <= 0f || unit.isFlying() || watch.fallingBack()) return;
+        if(!brain.uses(Tactic.breach) || reach <= 0f || (unit.isFlying() && !hop.active) || watch.fallingBack()) return;
         breachTimer -= Time.delta;
         //упала - следующую выбираем сразу
         if(breachTimer <= 0f || (breach.target != null && !breach.target.isValid())){
@@ -447,6 +481,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     public boolean boardable(){
         //налётчика унесли бы к ядру, а высаженного - обратно
         return !fleeing && !following && !kiting && !mending && !attending && !flightRouting && !flight.up()
+            && !defending
             && ride.mission(brain) == null && !brain.squads.raids.raiding(this, unit);
     }
 
@@ -468,8 +503,18 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     @Override
     public boolean canRotate(){
         //взлетевшему за спину лекаря не уйти: полётом правит своя тактика
-        return !watch.fallingBack() && !unit.isFlying() && !flight.up()
+        return !watch.fallingBack() && (!unit.isFlying() || hop.active) && !flight.up()
             && unit.type.flowfieldPathType != Pathfinder.costNone;
+    }
+
+    @Override
+    public boolean canGuard(){
+        return !watch.fallingBack();
+    }
+
+    /** Шёл ли на последнем ходу защищать свою базу. */
+    public boolean defending(){
+        return defending;
     }
 
     @Override
@@ -517,6 +562,11 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     /** Перелетал или садился ли на последнем ходу по нашей воле. */
     public boolean flying(){
         return flightRouting;
+    }
+
+    /** Подскакивает ли сейчас от огня или садится после этого. */
+    public boolean hopping(){
+        return hop.active;
     }
 
     /** Хочет ли сейчас быть в воздухе. */
