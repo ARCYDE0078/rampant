@@ -9,6 +9,8 @@ public enum Tactic{
     groundAvoid(300, true),
     rally(400, true),
     support(500, true),
+    /** Стоящие рядом ломают одну мешающую постройку, а не каждый свою стену. */
+    breach(550, true),
     callBreach(600, true),
     /** Там, где недавно полегло много своих, дорога на время дорожает. */
     memory(700, true),

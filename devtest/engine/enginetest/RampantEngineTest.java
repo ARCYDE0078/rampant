@@ -30,6 +30,7 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "kiting")) suite("дальнобойные", () -> new KiteTests(rig).run(), rig);
                 if(runs(only, "volley")) suite("залпы", () -> new VolleyTests(rig).run(), rig);
                 if(runs(only, "shields")) suite("щиты", () -> new ShieldTests(rig).run(), rig);
+                if(runs(only, "breach")) suite("пролом", () -> new BreachTests(rig).run(), rig);
                 if(runs(only, "flight")) suite("полёт", () -> new FlightTests(rig).run(), rig);
                 if(runs(only, "transport")) suite("транспорт", () -> new TransportTests(rig).run(), rig);
                 if(runs(only, "pincers")) suite("клещи", () -> new PincerTests(rig).run(), rig);
