@@ -234,7 +234,7 @@ public class BrainUnitTests{
         ok("ум: бойцы добавляют поддержку, память, отход и дальний бой",
             open(1).equals("airAvoid groundAvoid mines rally support breach callBreach memory dodge retreat kiting"));
         ok("ум: ветераны добавляют залпы, перелёт и перевозки", open(2).equals(
-            "airAvoid groundAvoid mines rally support breach callBreach memory dodge retreat kiting volley shields novaFlight transport"));
+            "airAvoid groundAvoid mines rally support breach callBreach memory dodge retreat kiting volley shields novaFlight powerStrike transport"));
         ok("ум: без предела доступно всё", open(MindRules.unlimited).split(" ").length == Tactic.values().length);
         ok("ум: память открывается между прорывом и отходом", Tactic.memory.threshold == 700
             && Tactic.callBreach.threshold < Tactic.memory.threshold

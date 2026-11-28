@@ -16,7 +16,7 @@ cp -r assets/. "$RIG/classes/"
 
 cd "$RIG/run"
 # сервер читает команды из stdin: держим его открытым, тест сам вызывает выход
-(sleep "${WAIT:-600}" & echo $! > sleep.pid; wait) | HOME="$PWD/fakehome" timeout 600 \
+(sleep "${LIMIT:-1500}" & echo $! > sleep.pid; wait) | HOME="$PWD/fakehome" timeout "${LIMIT:-1500}" \
     "$JDK/bin/java" -Drampant.suite="$*" -jar "$SERVER" 2>&1 | { sed -u 's/\x1b\[[0-9;]*m//g' > server.out; } &
 PIPE=$!
 until grep -q "RAMPANTTEST\] ИТОГ" server.out 2>/dev/null; do

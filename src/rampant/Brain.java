@@ -46,6 +46,8 @@ public class Brain{
     public final Shells shells = new Shells();
     /** Какие постройки сейчас проламывают сообща. */
     public final Breaches breaches = new Breaches();
+    /** Хватает ли энергии обороне, с которой воюет враг. */
+    public final PowerWatch power = new PowerWatch();
     /** Кто сколько огня готов дать по каждому силовому щиту. */
     public final ShieldPool shields = new ShieldPool();
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
@@ -90,6 +92,7 @@ public class Brain{
         breaches.reset();
         shells.clear();
         mines.clear();
+        power.clear();
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
@@ -111,10 +114,10 @@ public class Brain{
         return null;
     }
 
-    /** Пользуется ли ИИ этой тактикой прямо сейчас: мод работает и опыта хватает. */
     /** Только для стенда: эти тактики считаются закрытыми, чтобы замерять остальные по отдельности. */
     public final ObjectSet<Tactic> muted = new ObjectSet<>();
 
+    /** Пользуется ли ИИ этой тактикой прямо сейчас: мод работает и опыта хватает. */
     public boolean uses(Tactic tactic){
         return unlocked[tactic.ordinal()];
     }
@@ -150,6 +153,9 @@ public class Brain{
             takeoverTimer = takeoverTicks;
             Takeover.sweep(this);
         }
+        //раньше отрядов: им по этим сведениям решать, бить ли
+        if(uses(Tactic.powerStrike)) power.update(Time.delta, teams);
+        else power.clear();
         //раньше маршрутов: от проломов зависят штрафы на дорогах
         squads.update(Time.delta);
         //раньше дорог: только что найденная мина должна попасть уже в этот расчёт

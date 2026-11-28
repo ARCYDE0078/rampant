@@ -381,16 +381,33 @@ public class Squads{
                 attack(squad, false);
             }else{
                 Mood mood = brain.director.mood();
+                //пока обороне не хватает энергии, всех ждать незачем
+                boolean timing = brain.uses(Tactic.powerStrike), low = timing && brain.power.low(squad.team);
                 SquadRules.Verdict verdict = SquadRules.rally(squad.eligible, squad.ready,
                     now - squad.lastFront <= SquadRules.frontLostTicks, now - squad.since, squad.lost, squad.totalHealth,
-                    mood.readyShare, mood.patience);
-                if(verdict == SquadRules.Verdict.attack) attack(squad, squad.role == Squad.Role.none);
-                else if(verdict == SquadRules.Verdict.cancel) squad.state = Squad.State.march;
+                    low ? Math.min(mood.readyShare, PowerRules.share) : mood.readyShare, mood.patience);
+                if(verdict == SquadRules.Verdict.attack){
+                    //удар в такой миг - всем отрядом: отставшие догонят на ходу
+                    if(!timing || low || !awaitingDeficit(squad)){
+                        attack(squad, !low && squad.role == Squad.Role.none);
+                    }
+                }else if(verdict == SquadRules.Verdict.cancel){
+                    squad.state = Squad.State.march;
+                }
             }
         }else if(squad.state == Squad.State.assault
             && SquadRules.calmedDown(now - squad.since, now - squad.lastDanger)){
             squad.state = Squad.State.march;
         }
+    }
+
+    /** Энергия у обороны недавно уже проседала: собравшись, стоит немного подождать следующего раза. */
+    private boolean awaitingDeficit(Squad squad){
+        //пока по отряду попадают, ждать нечего
+        if(squad.lost > 0f && squad.lost >= squad.totalHealth * SquadRules.hurtShare) return false;
+        if(!brain.power.recent(squad.team)) return false;
+        if(squad.heldSince == Member.never) squad.heldSince = now;
+        return now - squad.heldSince < PowerRules.patience;
     }
 
     /** Не пора ли уносить ноги. @return true - отряд только что начал отступать или пошёл до конца */
@@ -651,6 +668,7 @@ public class Squads{
         squad.rallyRadius = SquadRules.rallyRadius(squad.eligible, squad.meanHitSize);
         squad.since = squad.lastFront = now;
         squad.lost = 0f;
+        squad.heldSince = Member.never;
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             if(m.present()) m.vitality = vitality(m.unit);

@@ -50,6 +50,8 @@ public final class Squad{
     float lastFront = Member.never, lastDanger = Member.never;
     /** Здоровье и щиты, потерянные за время сбора. */
     float lost;
+    /** С какого момента собранный отряд ждёт, когда у обороны просядет энергия. */
+    float heldSince = Member.never;
     /** Считаются по тем, кто участвует в сборе: саппорты при опекаемом в счёт не идут. */
     float totalHealth, meanHitSize;
     int eligible, ready, toughness = ThreatCost.light;
