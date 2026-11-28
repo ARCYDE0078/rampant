@@ -44,9 +44,11 @@ Rules look at unit and turret stats rather than names, so map patches and modded
 
 **Settings → RAMPANT**
 
+The first two switches are also in the **Campaign Difficulty** window on the planet map. They are the same settings, so they apply to every planet and to custom maps.
+
 - **Smart enemy AI** — turn the whole mod on or off.
-- **Hardcore** — the enemy knows every tactic from the first wave.
-- **Intelligence cap** — *Recruits* (up to 400 experience), *Fighters* (up to 900), *Veterans* (up to 1300) or *No limit* (default). Hardcore ignores the cap.
+- **Merciless mode** — the enemy knows every tactic from the first wave.
+- **Intelligence cap** — *Recruits* (up to 400 experience), *Fighters* (up to 900), *Veterans* (up to 1300) or *No limit* (default). Merciless mode ignores the cap.
 - **Enemy moods and cunning points** — every few waves the enemy changes its habits (lull, attack, raids, siege, onslaught). Pincers, raids and airdrops cost points; tricks that work against your defense get cheaper.
 - **Recon** (off by default) — the enemy only knows the turrets it has seen.
 - Difficulty outside the campaign, the effect of sector retries, and debug tools (heatmap, AI panel, experience slider).
@@ -124,9 +126,11 @@ Inspired by the [Rampant](https://mods.factorio.com/mod/Rampant) mod for Factori
 
 **Настройки → RAMPANT**
 
+Первые два переключателя есть ещё и в окне **сложности кампании** на карте планет. Это те же самые настройки: они действуют на все планеты и на свои карты.
+
 - **Умный ИИ врагов** - включает и выключает весь мод.
-- **Хардкор** - враг знает все тактики с первой волны.
-- **Потолок ума** - *Новобранцы* (до 400 опыта), *Бойцы* (до 900), *Ветераны* (до 1300) или *Без предела* (по умолчанию). Хардкор потолка не знает.
+- **Беспощадный режим** - враг знает все тактики с первой волны.
+- **Потолок ума** - *Новобранцы* (до 400 опыта), *Бойцы* (до 900), *Ветераны* (до 1300) или *Без предела* (по умолчанию). Беспощадный режим потолка не знает.
 - **Настроения и очки хитростей** - раз в несколько волн враг меняет повадку (затишье, атака, налёты, осада, натиск). Клещи, налёты и десант стоят очков; что удаётся против вашей обороны, дешевеет.
 - **Разведка** (по умолчанию выключена) - враг знает только увиденные турели.
 - Сложность вне кампании, влияние попыток на секторе и отладка (тепловая карта, панель ИИ, ползунок опыта).

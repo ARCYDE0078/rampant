@@ -13,6 +13,7 @@ public final class SettingsUi{
     private SettingsUi(){}
 
     public static void build(){
+        CampaignUi.build();
         ui.settings.addCategory("@rampant.category", Icon.units, table -> {
             table.checkPref(Brain.setEnabled, true);
             table.checkPref(Experience.setAllTactics, false);

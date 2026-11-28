@@ -22,7 +22,7 @@ public class Experience{
     public static final String setDebugXp = "rampant-debug-xp";
     public static final String setDifficulty = "rampant-difficulty";
     public static final String setAttempts = "rampant-attempts-mode";
-    /** Хардкор: враг с первой волны знает все тактики. */
+    /** Беспощадный режим: враг с первой волны знает все тактики. */
     public static final String setAllTactics = "rampant-all-tactics";
     /** Потолок ума: насколько умным враг вообще может стать, см. {@link MindRules}. */
     public static final String setMindCap = "rampant-mind-cap";
@@ -68,7 +68,7 @@ public class Experience{
     }
 
     /**
-     * Хардкор не трогает сам опыт: он копится и запоминается как обычно, поэтому после выключения
+     * Беспощадный режим не трогает сам опыт: он копится и запоминается как обычно, поэтому после выключения
      * настройки враг оказывается ровно там, до чего дорос.
      */
     public boolean allTactics(){

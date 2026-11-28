@@ -51,7 +51,7 @@ public enum Tactic{
         return unlockedAt(xp, false);
     }
 
-    /** @param all хардкор: порог опыта не нужен, доступно всё написанное */
+    /** @param all беспощадный режим: порог опыта не нужен, доступно всё написанное */
     public boolean unlockedAt(float xp, boolean all){
         return ready && (all || xp >= threshold);
     }

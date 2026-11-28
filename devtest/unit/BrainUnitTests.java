@@ -157,7 +157,7 @@ public class BrainUnitTests{
         }
         ok("настроения: смена не повторяется и не забегает вперёд", lawful);
         ok("настроения: после натиска - затишье", restful);
-        ok("настроения: в хардкоре затиший нет", hard);
+        ok("настроения: в беспощадном режиме затиший нет", hard);
 
         boolean[] seen = new boolean[Mood.values().length];
         for(int step = 0; step < 1000; step++){

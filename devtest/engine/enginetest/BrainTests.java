@@ -167,15 +167,15 @@ public class BrainTests{
         rig.ok("доход идёт уже по новому настроению", near(points(), 7f + DirectorRules.waveIncome * next.income), points());
     }
 
-    private void moodCalendar(boolean hardcore){
+    private void moodCalendar(boolean merciless){
         rig.map(100, 70);
         help.unlock(Tactic.bait);
-        Core.settings.put(Experience.setAllTactics, hardcore);
+        Core.settings.put(Experience.setAllTactics, merciless);
         rig.step(30);
-        if(hardcore){
+        if(merciless){
             mood(Mood.calm, 5f);
             rig.step(1);
-            rig.ok("в хардкоре затишье не действует, а манёвры бесплатны", brain.director.mood() == Mood.attack
+            rig.ok("в беспощадном режиме затишье не действует, а манёвры бесплатны", brain.director.mood() == Mood.attack
                 && brain.director.free());
             float before = points();
             brain.director.pay(Maneuver.raid, Team.crux);
@@ -194,8 +194,8 @@ public class BrainTests{
             noRest |= previous == Mood.onslaught && now != Mood.calm;
             previous = now;
         }
-        if(hardcore){
-            rig.ok("за 80 волн хардкора затишья не было ни разу", !seen.contains(Mood.calm) && seen.size >= 3, seen);
+        if(merciless){
+            rig.ok("за 80 волн беспощадного режима затишья не было ни разу", !seen.contains(Mood.calm) && seen.size >= 3, seen);
         }else{
             rig.ok("за 80 волн побывали все настроения", seen.size == Mood.values().length, seen);
             rig.ok("натиск не приходит раньше срока, а после него всегда затишье", !early && !noRest, early, noRest);
@@ -219,7 +219,7 @@ public class BrainTests{
         Core.settings.put(Experience.setMindCap, 0);
         Core.settings.put(Experience.setAllTactics, true);
         rig.step(2);
-        rig.ok("хардкор потолок не слушает", brain.uses(Tactic.bait));
+        rig.ok("беспощадный режим потолок не слушает", brain.uses(Tactic.bait));
         Core.settings.put(Experience.setAllTactics, false);
         Core.settings.put(Experience.setDebugXp, 20);
         rig.step(2);
@@ -299,7 +299,7 @@ public class BrainTests{
         mood(Mood.calm, 0f);
         pincers.mixed();
         plan = pincers.await(900);
-        rig.ok("в хардкоре клещи бесплатны даже среди затишья и с пустым счётом", plan != null && about(0f),
+        rig.ok("в беспощадном режиме клещи бесплатны даже среди затишья и с пустым счётом", plan != null && about(0f),
             plan != null, points());
         Core.settings.put(Experience.setAllTactics, false);
     }

@@ -69,7 +69,7 @@ public class BaitUnitTests{
             Tactic.bait.ready && Tactic.bait.threshold > Tactic.sabotage.threshold);
         ok("приманки: до порога закрыта, на пороге открыта",
             !Tactic.bait.unlockedAt(Tactic.bait.threshold - 1f) && Tactic.bait.unlockedAt(Tactic.bait.threshold));
-        ok("приманки: хардкору порог не нужен", Tactic.bait.unlockedAt(0f, true));
+        ok("приманки: беспощадному режиму порог не нужен", Tactic.bait.unlockedAt(0f, true));
     }
 
     private static void ok(String name, boolean value){

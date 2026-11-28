@@ -53,9 +53,9 @@ public final class DirectorRules{
     }
 
     /** Может ли это настроение прийти на смену прежнему. */
-    public static boolean allowed(Mood mood, Mood previous, int wave, boolean canRaid, boolean hardcore){
+    public static boolean allowed(Mood mood, Mood previous, int wave, boolean canRaid, boolean merciless){
         if(mood == previous) return false;
-        if(mood == Mood.calm) return !hardcore;
+        if(mood == Mood.calm) return !merciless;
         if(mood == Mood.raids) return canRaid;
         return mood != Mood.onslaught || wave >= onslaughtWave;
     }
@@ -66,21 +66,21 @@ public final class DirectorRules{
      * @param wave номер волны
      * @param roll случайное число от 0 до 1
      * @param canRaid умеет ли уже враг ходить в налёты или перевозить войска
-     * @param hardcore в хардкоре затиший не бывает
+     * @param merciless в беспощадном режиме затиший не бывает
      */
-    public static Mood next(Mood previous, int wave, float roll, boolean canRaid, boolean hardcore){
+    public static Mood next(Mood previous, int wave, float roll, boolean canRaid, boolean merciless){
         //после натиска - передышка, чтобы игрок успел отстроиться
-        if(previous == Mood.onslaught && !hardcore) return Mood.calm;
+        if(previous == Mood.onslaught && !merciless) return Mood.calm;
 
         Mood[] moods = Mood.values();
         float total = 0f;
         for(Mood mood : moods){
-            if(allowed(mood, previous, wave, canRaid, hardcore)) total += weights[mood.ordinal()];
+            if(allowed(mood, previous, wave, canRaid, merciless)) total += weights[mood.ordinal()];
         }
         float left = roll * total;
         Mood last = Mood.attack;
         for(Mood mood : moods){
-            if(!allowed(mood, previous, wave, canRaid, hardcore)) continue;
+            if(!allowed(mood, previous, wave, canRaid, merciless)) continue;
             last = mood;
             left -= weights[mood.ordinal()];
             if(left < 0f) break;

@@ -455,12 +455,12 @@ public class UnitTests{
         }
         ok("тактика открывается ровно на пороге, и только готовая", consistent);
 
-        boolean hardcore = true;
+        boolean merciless = true;
         for(Tactic t : Tactic.values()){
-            if(t.unlockedAt(0f, true) != t.ready || t.unlockedAt(0f, false)) hardcore = false;
-            if(t.unlockedAt(t.threshold, false) != t.unlockedAt(t.threshold)) hardcore = false;
+            if(t.unlockedAt(0f, true) != t.ready || t.unlockedAt(0f, false)) merciless = false;
+            if(t.unlockedAt(t.threshold, false) != t.unlockedAt(t.threshold)) merciless = false;
         }
-        ok("хардкор открывает все готовые тактики без опыта, неготовые - нет", hardcore);
+        ok("беспощадный режим открывает все готовые тактики без опыта, неготовые - нет", merciless);
     }
 
     static void ok(String name, boolean value){

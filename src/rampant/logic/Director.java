@@ -27,7 +27,7 @@ public class Director{
     private final Rand rand = new Rand();
     private DirectorBook book;
     private float payoutTimer;
-    private boolean running, hardcore;
+    private boolean running, merciless;
 
     public Director(Experience experience){
         this.experience = experience;
@@ -37,7 +37,7 @@ public class Director{
     public void reset(){
         book = null;
         payoutTimer = 0f;
-        running = hardcore = false;
+        running = merciless = false;
     }
 
     /**
@@ -48,7 +48,7 @@ public class Director{
      */
     public void refresh(boolean active, boolean rallyKnown){
         running = active && rallyKnown && state.rules.waves && Core.settings.getBool(setMoods, true);
-        hardcore = running && experience.allTactics();
+        merciless = running && experience.allTactics();
     }
 
     public boolean running(){
@@ -67,13 +67,13 @@ public class Director{
     public Mood mood(){
         if(!running) return Mood.attack;
         Mood mood = book().mood;
-        //хардкор включили посреди затишья - ждать его конца не заставляем
-        return hardcore && mood == Mood.calm ? Mood.attack : mood;
+        //беспощадный режим включили посреди затишья - ждать его конца не заставляем
+        return merciless && mood == Mood.calm ? Mood.attack : mood;
     }
 
-    /** В хардкоре манёвры ничего не стоят: там враг в полную силу. */
+    /** В беспощадном режиме манёвры ничего не стоят: там враг в полную силу. */
     public boolean free(){
-        return !running || hardcore;
+        return !running || merciless;
     }
 
     public float price(Maneuver maneuver){
@@ -84,7 +84,7 @@ public class Director{
     public boolean allows(Maneuver maneuver, Team team){
         if(!running) return true;
         if(!mood().maneuvers) return false;
-        return hardcore || book().points(team.id) >= price(maneuver);
+        return merciless || book().points(team.id) >= price(maneuver);
     }
 
     /** Манёвр начался - платим. */
@@ -113,7 +113,7 @@ public class Director{
             book.setLearned(maneuver, DirectorRules.relax(book.learned(maneuver)));
         }
         if(--book.wavesLeft <= 0){
-            Mood next = DirectorRules.next(book.mood, state.wave, rand.nextFloat(), canRaid, hardcore);
+            Mood next = DirectorRules.next(book.mood, state.wave, rand.nextFloat(), canRaid, merciless);
             book.mood = next;
             book.wavesLeft = DirectorRules.duration(next, rand.nextFloat());
         }
