@@ -38,6 +38,48 @@ public class DodgeUnitTests{
         ok("ждать лучше, чем пятиться", DodgeRules.score(0f, 0f) > DodgeRules.score(-10f, 0f));
         ok("стоящему - кратчайший выход", DodgeRules.score(0f, 10f) > DodgeRules.score(0f, 25f));
         ok("идущему - выход по пути, пусть и чуть длиннее", DodgeRules.score(20f, 35f) > DodgeRules.score(-20f, 20f));
+
+        ok("ожидание тратит терпение целиком", close(DodgeRules.spend(10f, 1f, 0f), 11f));
+        ok("пятиться - вдвое дороже ожидания", close(DodgeRules.spend(10f, 1f, -1f), 12f)
+            && close(DodgeRules.spend(10f, 1f, -1.5f), 12f));
+        ok("уходя вдоль своей дороги, не теряешь ничего", close(DodgeRules.spend(10f, 1f, 1f), 10f)
+            && close(DodgeRules.spend(10f, 1f, 1.2f), 10f));
+        ok("наискось - часть", close(DodgeRules.spend(10f, 2f, 0.5f), 11f));
+        ok("выше предела не копится", DodgeRules.spend(DodgeRules.patience - 0.5f, 5f, 0f) == DodgeRules.patience);
+        ok("спокойная ходьба терпение возвращает", DodgeRules.rest(10f, 4f) < 10f && DodgeRules.rest(1f, 100f) == 0f);
+
+        //без перерывов в обстреле: уклоняется, пока терпит, потом идёт напролом, пока не наверстает
+        float spent = 0f;
+        boolean fed = false;
+        int lost = 0;
+        for(int t = 0; t < 6000; t++){
+            if(!fed){
+                lost++;
+                spent = DodgeRules.spend(spent, 1f, 0f);
+                fed = spent >= DodgeRules.patience;
+            }else{
+                spent = DodgeRules.rest(spent, 1f);
+                fed = spent > 0f;
+            }
+        }
+        ok("под непрерывным огнём в пути теряется не больше половины", lost > 2000 && lost <= 3120);
+
+        //даже если каждый уход - назад, дорога всё равно идёт вперёд
+        spent = 0f;
+        fed = false;
+        float walked = 0f;
+        for(int t = 0; t < 6000; t++){
+            if(!fed){
+                walked -= 1f;
+                spent = DodgeRules.spend(spent, 1f, -1f);
+                fed = spent >= DodgeRules.patience;
+            }else{
+                walked += 1f;
+                spent = DodgeRules.rest(spent, 1f);
+                fed = spent > 0f;
+            }
+        }
+        ok("и отходя только назад, отряд продвигается", walked > 1500f);
     }
 
     private static boolean close(float a, float b){

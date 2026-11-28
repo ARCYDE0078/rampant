@@ -165,7 +165,7 @@ final class GroundSteering{
         //назад по дороге к ядру не бежим: пролом где-то сбоку на окраине того не стоит
         int there = field.dist[x + y * field.width], here = field.dist[tile.x + tile.y * field.width];
         if(there == FieldSolver.unreachable || here == FieldSolver.unreachable || there - here > rushDetour) return false;
-        if(!DirectPath.clear(unit, spot.x(), spot.y())) return false;
+        if(!DirectPath.clear(brain.mines, unit, spot.x(), spot.y())) return false;
 
         move.trns(unit.angleTo(spot.x(), spot.y()), ai.prefSpeed());
         SpreadSteering.apply(brain, unit, move);

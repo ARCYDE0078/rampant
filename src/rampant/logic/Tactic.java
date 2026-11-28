@@ -7,6 +7,8 @@ package rampant.logic;
 public enum Tactic{
     airAvoid(200, true),
     groundAvoid(300, true),
+    /** Мину, на которой уже подорвались, вместе с соседними запоминают и обходят. */
+    mines(350, true),
     rally(400, true),
     support(500, true),
     /** Стоящие рядом ломают одну мешающую постройку, а не каждый свою стену. */

@@ -59,7 +59,7 @@ public class Routes{
         private boolean submitted;
 
         //с какими данными считали в прошлый раз - чтобы не пересчитывать одно и то же
-        private int[] penalty, sources, sourceDist, goals;
+        private int[] penalty, sources, sourceDist, goals, spots;
         private int tilesVersion = -1;
         private final IntSeq starts = new IntSeq();
         private TargetProbe probe;
@@ -129,6 +129,9 @@ public class Routes{
     private final RouteBuilder builder = new RouteBuilder();
     private final IntSeq tmpTargets = new IntSeq();
     private final Perf perf;
+
+    /** Разведанные мины; пока тактика закрыта, список пуст. */
+    public @Nullable Mines mines;
 
     /** Дорожает ли дорога там, где недавно полегло много своих, см. {@link MemoryRules}. */
     public boolean memory;
@@ -246,6 +249,9 @@ public class Routes{
             if(base < 0) continue;
             sum += (long)base * ThreatCost.scale + ThreatCost.penalty(
                 grid.sample(grid.routeGround, x * tilesize, y * tilesize), toughness, ThreatCost.groundMax);
+            if(mines != null && Mines.matters(costType) && mines.knows(intel.team, path[i])){
+                sum += ThreatCost.minePenalty(toughness);
+            }
         }
         return sum;
     }
@@ -440,9 +446,12 @@ public class Routes{
             for(int i = 0; i < penalty.length; i++) penalty[i] += slot.extra[i];
         }
 
+        int[] spots = mines != null && Mines.matters(slot.costType) ? mines.spots(slot.team) : null;
+
         if(slot.submitted && slot.tilesVersion == tilesVersion && Arrays.equals(slot.penalty, penalty)
-            && Arrays.equals(slot.sources, sources)) return null;
+            && Arrays.equals(slot.sources, sources) && Arrays.equals(slot.spots, spots)) return null;
         slot.submitted = true;
+        slot.spots = spots;
         slot.tilesVersion = tilesVersion;
         slot.penalty = penalty;
         slot.sources = sources;
@@ -455,6 +464,8 @@ public class Routes{
         in.penalty = penalty;
         in.penaltyWidth = intel.grid.width;
         in.penaltyCell = IntelGrid.cellTiles;
+        in.spots = spots;
+        in.spotPenalty = ThreatCost.minePenalty(slot.toughness);
         in.sources = sources;
         in.sourceCount = sources.length;
         in.corridorRadius = RouteBuilder.groundCorridor;

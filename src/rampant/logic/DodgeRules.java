@@ -15,7 +15,24 @@ public final class DodgeRules{
     /** Сколько стоит лишняя дорога внутри взрыва по сравнению с продвижением к цели. */
     private static final float exposure = 0.25f;
 
+    /** Столько тиков пути юнит согласен потерять на уклонения, прежде чем пойти напролом. */
+    public static final float patience = 240f;
+    /** Сколько потерянного возвращает тик спокойной ходьбы: пережидая непрерывный огонь, теряют не больше половины пути. */
+    private static final float recovery = 1f;
+
     private DodgeRules(){}
+
+    /**
+     * Потерянный путь после очередного тика уклонения. forward - доля скорости вдоль своей дороги:
+     * 1 - идёт как шёл и ничего не теряет, 0 - стоит, -1 - пятится и теряет вдвое больше.
+     */
+    public static float spend(float spent, float delta, float forward){
+        return Math.min(patience, spent + delta * Math.max(0f, Math.min(2f, 1f - forward)));
+    }
+
+    public static float rest(float spent, float delta){
+        return Math.max(0f, spent - delta * recovery);
+    }
 
     /** Во сколько раз путь снаряда за ticks тиков длиннее нынешней скорости (с учётом торможения drag). */
     public static float travel(float ticks, float drag){

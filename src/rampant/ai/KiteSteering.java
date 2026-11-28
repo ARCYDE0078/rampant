@@ -299,7 +299,7 @@ final class KiteSteering{
             float size = build.block.size * tilesize;
             if(!KiteRules.canSnipe(reach, info.range, unit.hitSize, size)
                 || distance > KiteRules.outer(reach, size) + KiteRules.approach) continue;
-            if(!plant(unit, intel, recon, info, reach, direct, size, current && approaching)) continue;
+            if(!plant(brain.mines, unit, intel, recon, info, reach, direct, size, current && approaching)) continue;
             //саппорт ради обстрела далеко от опекаемого не уходит; уже выбранную позицию бросает
             //не сразу, а то метался бы на краю поводка
             if(ward != null && !spot.within(ward.x, ward.y, current ? KiteRules.leash * leashSlack : KiteRules.leash)){
@@ -368,7 +368,7 @@ final class KiteSteering{
                 continue;
             }
             if(distance > outer + KiteRules.approach
-                || !plantAt(unit, intel, recon, dome.x, dome.y, outer, stand, current && approaching, laser)) continue;
+                || !plantAt(brain.mines, unit, intel, recon, dome.x, dome.y, outer, stand, current && approaching, laser)) continue;
             if(ward != null && !spot.within(ward.x, ward.y, current ? KiteRules.leash * leashSlack : KiteRules.leash)){
                 continue;
             }
@@ -392,7 +392,7 @@ final class KiteSteering{
     }
 
     /** Откуда бить по щиту: не дальше outer от проектора и вне огня стреляющих турелей. Точка - в spot. */
-    private static boolean plantAt(Unit unit, Intel intel, boolean recon, float x, float y, float outer, float stand,
+    private static boolean plantAt(Mines mines, Unit unit, Intel intel, boolean recon, float x, float y, float outer, float stand,
                                    boolean settling, boolean laser){
         boolean here = unit.dst(x, y) <= outer && !covered(unit, intel, recon, unit.x, unit.y, null)
             && open(unit, unit.x, unit.y, x, y, laser);
@@ -405,8 +405,8 @@ final class KiteSteering{
         for(float angle : angles){
             spot.trns(base + angle, stand).add(x, y);
             if(!covered(unit, intel, recon, spot.x, spot.y, null)
-                && DirectPath.passable(unit, World.toTile(spot.x), World.toTile(spot.y))
-                && DirectPath.clear(unit, spot.x, spot.y) && open(unit, spot.x, spot.y, x, y, laser)) return true;
+                && DirectPath.passable(mines, unit, World.toTile(spot.x), World.toTile(spot.y))
+                && DirectPath.clear(mines, unit, spot.x, spot.y) && open(unit, spot.x, spot.y, x, y, laser)) return true;
         }
         if(!here) return false;
         spot.set(unit.x, unit.y);
@@ -424,7 +424,7 @@ final class KiteSteering{
      *
      * @param settling уже идёт на позицию: пусть дойдёт до середины полосы, а не встанет на краю
      */
-    private static boolean plant(Unit unit, Intel intel, boolean recon, TurretInfo info, float reach, float direct,
+    private static boolean plant(Mines mines, Unit unit, Intel intel, boolean recon, TurretInfo info, float reach, float direct,
                                  float size, boolean settling){
         if(covered(unit, intel, recon, unit.x, unit.y, info)) return false;
 
@@ -442,8 +442,8 @@ final class KiteSteering{
         for(float angle : angles){
             spot.trns(base + angle, stand).add(info.x, info.y);
             if(!covered(unit, intel, recon, spot.x, spot.y, info)
-                && DirectPath.passable(unit, World.toTile(spot.x), World.toTile(spot.y))
-                && DirectPath.clear(unit, spot.x, spot.y)) return true;
+                && DirectPath.passable(mines, unit, World.toTile(spot.x), World.toTile(spot.y))
+                && DirectPath.clear(mines, unit, spot.x, spot.y)) return true;
         }
         if(!inBand) return false;
         spot.set(unit.x, unit.y);

@@ -36,14 +36,14 @@ final class SupportSteering{
         heading(anchor);
         float x = anchor.x - heading.x * gap, y = anchor.y - heading.y * gap;
         //за спиной стена или вода - подходим к самому опекаемому
-        if(!DirectPath.passable(unit, World.toTile(x), World.toTile(y))){
+        if(!DirectPath.passable(ai.mines(), unit, World.toTile(x), World.toTile(y))){
             x = anchor.x;
             y = anchor.y;
         }
 
         float distance = unit.dst(x, y);
         if(distance > standRadius){
-            if(DirectPath.clear(unit, x, y)){
+            if(DirectPath.clear(ai.mines(), unit, x, y)){
                 walking = true;
                 move.set(x - unit.x, y - unit.y).setLength(ai.prefSpeed() * Math.min(1f, distance / slowRadius));
                 unit.movePref(move);

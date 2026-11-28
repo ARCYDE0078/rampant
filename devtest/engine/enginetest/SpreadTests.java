@@ -198,14 +198,27 @@ public class SpreadTests{
     }
 
     private void ground(){
-        Result tight = groundRun(Tactic.pincers, Blocks.hail, 28, Items.graphite);
-        Result wide = groundRun(Tactic.spread, Blocks.hail, 28, Items.graphite);
+        //уклонение само разводит толпу под градом, поэтому строй замеряется без него
+        Result tight, wide;
+        brain.muted.add(Tactic.dodge);
+        try{
+            tight = groundRun(Tactic.pincers, Blocks.hail, 28, Items.graphite);
+            wide = groundRun(Tactic.spread, Blocks.hail, 28, Items.graphite);
+        }finally{
+            brain.muted.remove(Tactic.dodge);
+        }
         log("толпой: " + tight);
         log("врассыпную: " + wide);
         rig.ok("оба прогона были под огнём и дошли", tight.samples > 500 && wide.samples > 500
             && tight.through == 16 && wide.through == 16 && tight.damage > 0f);
         rig.ok("под градом сосед заметно дальше", wide.spacing > tight.spacing * 1.35f, tight.spacing, wide.spacing);
         rig.ok("и урона получено меньше", wide.damage < tight.damage * 0.85f, tight.damage, wide.damage);
+
+        Result both = groundRun(Tactic.spread, Blocks.hail, 28, Items.graphite);
+        log("врассыпную с уклонением: " + both);
+        rig.ok("с уклонением урона ещё меньше, и все доходят, не застревая", both.through == 16
+            && both.damage < wide.damage * 0.7f && both.finish >= 0 && both.finish < wide.finish * 1.7f,
+            both.damage, wide.damage, both.finish, wide.finish);
     }
 
     private void harmless(){

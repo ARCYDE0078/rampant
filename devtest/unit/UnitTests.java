@@ -36,6 +36,7 @@ public class UnitTests{
         threatCost();
         smoothing();
         builder();
+        mineSpots();
         hysteresis();
         shore();
         naval();
@@ -192,6 +193,39 @@ public class UnitTests{
         ok("мелочь боится того же огня сильнее гиганта",
             ThreatCost.penalty(100f, 0, 20f) > ThreatCost.penalty(100f, 1, 20f)
             && ThreatCost.penalty(100f, 1, 20f) > ThreatCost.penalty(100f, 2, 20f));
+        ok("мину мелочь обходит дальше, чем великан", ThreatCost.minePenalty(ThreatCost.light)
+            > ThreatCost.minePenalty(ThreatCost.medium)
+            && ThreatCost.minePenalty(ThreatCost.medium) > ThreatCost.minePenalty(ThreatCost.heavy)
+            && ThreatCost.minePenalty(ThreatCost.heavy) > 0);
+    }
+
+    /** Разведанные мины: одиночную обходят, сквозь сплошную стенку из них всё равно идут. */
+    private static void mineSpots(){
+        int w = 12, h = 5, start = 2 * w, goal = 11 + 2 * w;
+        int[] base = new int[w * h];
+        Arrays.fill(base, 1);
+        RouteBuilder.Input in = input(w, h, base, new int[w * h], goal, start);
+        in.spots = new int[]{5 + 2 * w, -3, 99999};
+        in.spotPenalty = ThreatCost.minePenalty(ThreatCost.light);
+        RouteField field = new RouteBuilder().build(in, null);
+        boolean around = true, cut = false;
+        int[] path = field.paths[0];
+        for(int i = 0; i < path.length; i++){
+            if(path[i] == 5 + 2 * w) around = false;
+            //наискосок мимо мины тоже не ходят
+            if(i > 0){
+                int ax = path[i - 1] % w, ay = path[i - 1] / w, bx = path[i] % w, by = path[i] / w;
+                if(ax != bx && ay != by && (ax + ay * w == 5 + 2 * w || bx + by * w == 5 + 2 * w
+                    || ax + by * w == 5 + 2 * w || bx + ay * w == 5 + 2 * w)) cut = true;
+            }
+        }
+        ok("одиночную мину обходят, не задевая и краем", around && !cut && path[path.length - 1] == goal);
+
+        int[] line = new int[h];
+        for(int y = 0; y < h; y++) line[y] = 5 + y * w;
+        in.spots = line;
+        int[] through = new RouteBuilder().build(in, null).paths[0];
+        ok("сквозь сплошной ряд мин всё равно идут", through.length > 0 && through[through.length - 1] == goal);
     }
 
     private static void smoothing(){

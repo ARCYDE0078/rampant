@@ -5,15 +5,22 @@ import arc.math.geom.*;
 import arc.util.*;
 import mindustry.core.*;
 import mindustry.gen.*;
+import mindustry.world.*;
 import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
+
+import static mindustry.Vars.*;
 
 /**
  * Уход из-под артиллерии. Отходит только тот, кто успевает выйти из взрыва: от чего не уйти, ради
  * того и отвлекаться незачем. Урон наносит только само падение, поэтому важно одно - где юнит окажется
  * в этот миг. Из безопасных вариантов (включая «переждать») берётся тот, что дальше продвигает по пути:
  * артиллерия бьёт на опережение, и шаг строго «от взрыва» гнал бы отряд назад.
+ * <p>
+ * Двух вещей уклонение не делает. У глубокой воды юнит не отворачивает и не пережидает: свои же
+ * столкнули бы его туда. И под непрерывным обстрелом не топчется вечно: потеряв слишком много пути,
+ * идёт напролом, пока не наверстает.
  */
 final class Dodge{
     private static final int directions = 16;
@@ -23,14 +30,19 @@ final class Dodge{
 
     /** Ход юнита, пока было спокойно, в долях его скорости: по нему видно, куда он придёт, если не мешать. */
     private final Vec2 course = new Vec2();
+    /** Сколько пути потеряно на уклонения, см. {@link DodgeRules#spend}. */
+    private float spent;
+    private boolean fed;
 
     /** @return true - в этот ход юнит уходит из-под снаряда или пережидает его */
     boolean step(Brain brain, Unit unit){
         float speed = unit.speed();
         if(!(speed > 0.01f)) return false;
-        Shells.Shell shell = brain.uses(Tactic.dodge) && !unit.isFlying() ? threat(brain.shells, unit, speed) : null;
-        if(shell == null){
+        Shells.Shell shell = !fed && brain.uses(Tactic.dodge) && !unit.isFlying()
+            ? threat(brain.shells, unit, speed) : null;
+        if(shell == null || besideDeep(unit)){
             course.set(unit.vel).scl(1f / speed).limit(1f);
+            calm();
             return false;
         }
 
@@ -53,19 +65,45 @@ final class Dodge{
             if(score <= best) continue;
             //щуп чуть дальше нужного: впритык к стене или воде юнит до края не дойдёт
             float probe = Math.max(exit, Math.min(reach, radius)) + unit.hitSize / 2f;
-            if(!open(unit, unit.x + dx * probe, unit.y + dy * probe)) continue;
+            if(!open(brain.mines, unit, unit.x + dx * probe, unit.y + dy * probe)) continue;
             best = score;
             bestAngle = angle;
             found = true;
             stay = false;
         }
-        if(!found) return false;
+        if(!found){
+            calm();
+            return false;
+        }
 
+        float forward = 0f;
         if(!stay){
             move.trns(bestAngle, speed);
             unit.movePref(move);
+            forward = move.dot(course) / speed;
         }
+        spent = DodgeRules.spend(spent, Time.delta, forward);
+        if(spent >= DodgeRules.patience) fed = true;
         return true;
+    }
+
+    private void calm(){
+        spent = DodgeRules.rest(spent, Time.delta);
+        if(spent <= 0f) fed = false;
+    }
+
+    /** Есть ли совсем рядом глубина, в которой этот юнит утонет. */
+    private static boolean besideDeep(Unit unit){
+        if(!unit.canDrown() || unit.type.hovering) return false;
+        int radius = 1 + Mathf.ceil(unit.hitSize / 2f / tilesize);
+        int cx = unit.tileX(), cy = unit.tileY();
+        for(int dx = -radius; dx <= radius; dx++){
+            for(int dy = -radius; dy <= radius; dy++){
+                Tile tile = world.tile(cx + dx, cy + dy);
+                if(tile != null && tile.floor().isLiquid && tile.floor().drownTime > 0f && !tile.solid()) return true;
+            }
+        }
+        return false;
     }
 
     /** Штраф за точку, куда в то же время падает ещё чей-то снаряд. */
@@ -81,10 +119,10 @@ final class Dodge{
         return penalty;
     }
 
-    private static boolean open(Unit unit, float x, float y){
+    private static boolean open(Mines mines, Unit unit, float x, float y){
         int tx = World.toTile(x), ty = World.toTile(y);
         return (tx == unit.tileX() && ty == unit.tileY())
-            || (DirectPath.passable(unit, tx, ty) && DirectPath.clear(unit, x, y));
+            || (DirectPath.passable(mines, unit, tx, ty) && DirectPath.clear(mines, unit, x, y));
     }
 
     /**

@@ -12,6 +12,7 @@ import mindustry.world.*;
 import mindustry.world.blocks.defense.*;
 import mindustry.world.meta.*;
 import rampant.*;
+import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
 import rampant.squad.*;
@@ -64,6 +65,10 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     /** Какую долю конуса стрельбы считать наведением: с запасом, чтобы разрешённый выстрелил тут же. */
     private static final float aimShare = 0.8f;
     private static final Vec2 slide = new Vec2();
+
+    Mines mines(){
+        return brain.mines;
+    }
 
     public RampantGroundAI(Brain brain){
         this.brain = brain;

@@ -41,7 +41,7 @@ final class SpreadSteering{
 
         SpreadRules.steer(move.x, move.y, push.x, push.y, result);
         //наземного в стену или в воду не отводим: там он застрял бы или утонул
-        if(!air && !roomFor(unit, move, result[0], result[1])) return;
+        if(!air && !roomFor(brain.mines, unit, move, result[0], result[1])) return;
         move.set(result[0], result[1]);
     }
 
@@ -50,26 +50,26 @@ final class SpreadSteering{
      * а юнит тем временем понемногу сползает вбок - на насыпи в клетку так и оказывается в воде.
      * Поэтому боковую часть отворота проверяем отдельно.
      */
-    private static boolean roomFor(Unit unit, Vec2 road, float x, float y){
+    private static boolean roomFor(Mines mines, Unit unit, Vec2 road, float x, float y){
         float length2 = road.len2();
         if(length2 > 0f){
             float along = (x * road.x + y * road.y) / length2;
-            if(!open(unit, x - road.x * along, y - road.y * along)) return false;
+            if(!open(mines, unit, x - road.x * along, y - road.y * along)) return false;
         }
-        return open(unit, x, y);
+        return open(mines, unit, x, y);
     }
 
-    private static boolean open(Unit unit, float dx, float dy){
+    private static boolean open(Mines mines, Unit unit, float dx, float dy){
         if(Mathf.len(dx, dy) < 0.001f) return true;
         float reach = unit.hitSize / 2f + tilesize / 2f;
         //у крупных щуп перелетает соседнюю клетку, а ров шириной в клетку замечать надо
-        return openAt(unit, dx, dy, reach) && (reach <= tilesize || openAt(unit, dx, dy, tilesize));
+        return openAt(mines, unit, dx, dy, reach) && (reach <= tilesize || openAt(mines, unit, dx, dy, tilesize));
     }
 
-    private static boolean openAt(Unit unit, float dx, float dy, float reach){
+    private static boolean openAt(Mines mines, Unit unit, float dx, float dy, float reach){
         away.set(dx, dy).setLength(reach).add(unit.x, unit.y);
         int x = World.toTile(away.x), y = World.toTile(away.y);
-        return (x == unit.tileX() && y == unit.tileY()) || DirectPath.passable(unit, x, y);
+        return (x == unit.tileX() && y == unit.tileY()) || DirectPath.passable(mines, unit, x, y);
     }
 
     private static void collect(Unit other){

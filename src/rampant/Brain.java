@@ -40,6 +40,8 @@ public class Brain{
     public final Routes routes = new Routes(perf);
     public final Squads squads = new Squads(this);
     public final Volleys volleys = new Volleys();
+    /** Шоковые мины, о которых враг уже знает. */
+    public final Mines mines = new Mines();
     /** Летящие снаряды артиллерии, от которых можно уйти. */
     public final Shells shells = new Shells();
     /** Какие постройки сейчас проламывают сообща. */
@@ -87,6 +89,7 @@ public class Brain{
         shields.clear();
         breaches.reset();
         shells.clear();
+        mines.clear();
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
@@ -109,6 +112,9 @@ public class Brain{
     }
 
     /** Пользуется ли ИИ этой тактикой прямо сейчас: мод работает и опыта хватает. */
+    /** Только для стенда: эти тактики считаются закрытыми, чтобы замерять остальные по отдельности. */
+    public final ObjectSet<Tactic> muted = new ObjectSet<>();
+
     public boolean uses(Tactic tactic){
         return unlocked[tactic.ordinal()];
     }
@@ -117,7 +123,9 @@ public class Brain{
         boolean on = active();
         float xp = on ? experience.current() : 0f;
         boolean all = on && experience.allTactics();
-        for(int i = 0; i < tactics.length; i++) unlocked[i] = on && tactics[i].unlockedAt(xp, all);
+        for(int i = 0; i < tactics.length; i++){
+            unlocked[i] = on && tactics[i].unlockedAt(xp, all) && !muted.contains(tactics[i]);
+        }
         routes.memory = uses(Tactic.memory);
         director.refresh(on, uses(Tactic.rally));
     }
@@ -144,6 +152,10 @@ public class Brain{
         }
         //раньше маршрутов: от проломов зависят штрафы на дорогах
         squads.update(Time.delta);
+        //раньше дорог: только что найденная мина должна попасть уже в этот расчёт
+        if(uses(Tactic.mines)) mines.update(Time.delta);
+        else mines.clear();
+        routes.mines = mines;
         routes.update(Time.delta, intels);
         if(uses(Tactic.dodge)) shells.update(Time.delta);
         else shells.clear();

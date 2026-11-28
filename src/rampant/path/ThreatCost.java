@@ -34,6 +34,14 @@ public final class ThreatCost{
         return (float)(1.0 - Math.exp(-dps / dpsRef(toughness)));
     }
 
+    /** Во сколько обычных клеток обходится клетка с миной: по классам живучести. */
+    private static final float[] mineTiles = {16f, 10f, 3f};
+
+    /** Добавка за разведанную мину (уже умноженная на scale): конечная, сквозь сплошное поле всё равно идут. */
+    public static int minePenalty(int toughness){
+        return Math.round(mineTiles[toughness] * scale);
+    }
+
     /** Добавка к стоимости клетки (уже умноженная на scale). */
     public static int penalty(float dps, int toughness, float max){
         return Math.round(max * scale * share(dps, toughness));

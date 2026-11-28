@@ -33,6 +33,9 @@ public final class RouteBuilder{
         public int penaltyWidth;
         /** Сколько клеток поля приходится на одну клетку штрафа по каждой оси. */
         public int penaltyCell = 1;
+        /** Отдельные гиблые клетки (разведанные мины) и добавка за каждую; null - таких нет. */
+        public int[] spots;
+        public int spotPenalty;
         public int[] sources;
         public int sourceCount;
         /** Начальная цена целей или null. */
@@ -80,6 +83,18 @@ public final class RouteBuilder{
                 int value = base * ThreatCost.scale + in.penalty[penaltyRow + x / in.penaltyCell];
                 if(keep != null && keep[i]) value = Math.max(1, value * commitNumerator / commitDenominator);
                 cost[i] = value;
+            }
+        }
+
+        if(in.spots != null){
+            for(int i : in.spots){
+                if(i < 0 || i >= length || cost[i] < 0) continue;
+                cost[i] += in.spotPenalty;
+                //как и мимо глубины, мимо такой клетки наискосок не ходят: задел бы её краем
+                if(pass != null){
+                    if(hazard == null) hazard = new boolean[length];
+                    hazard[i] = true;
+                }
             }
         }
 
