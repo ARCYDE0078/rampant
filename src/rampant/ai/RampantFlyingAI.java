@@ -27,6 +27,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     private static final Vec2 move = new Vec2(), rally = new Vec2();
     /** В таком круге у точки сбора летающие зависают. */
     private static final float loiterRadius = 40f;
+    /** Не умеющие зависать ходят по этому кругу: на сколько градусов целиться вперёд и каким ходом. */
+    private static final float circleStep = 60f, circlePace = 0.5f;
     /** Как часто заново решать, какой род целей интересен. */
     private static final float planTicks = 30f;
     /** На сколько крупных клеток вперёд смотреть: так ломаная по сетке сглаживается. */
@@ -294,10 +296,28 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         if(!brain.squads.hold(this, unit, safeHere, front)) return false;
 
         Squad squad = member.squad();
-        moveTo(rally.set(squad.rallyX(), squad.rallyY()), loiterRadius);
-        if(goal != null) unit.lookAt(unit.angleTo(goal));
+        rally.set(squad.rallyX(), squad.rallyY());
+        if(unit.type.omniMovement){
+            moveTo(rally, loiterRadius);
+            if(goal != null) unit.lookAt(unit.angleTo(goal));
+        }else{
+            circle(rally);
+        }
         routing = holding = true;
         return true;
+    }
+
+    /**
+     * Кружит над точкой, глядя по ходу. Так ждут звенья, летящие только носом вперёд: висеть на месте
+     * они не умеют, а развёрнутые лицом к цели сами уползали бы под огонь.
+     */
+    private void circle(Vec2 centre){
+        //далеко от круга возвращаемся на полном ходу
+        boolean outside = !unit.within(centre, loiterRadius * 1.5f);
+        move.trns(centre.angleTo(unit) + circleStep, loiterRadius).add(centre).sub(unit)
+            .setLength(prefSpeed() * (outside ? 1f : circlePace));
+        unit.lookAt(move.angle());
+        unit.movePref(move);
     }
 
     /** Повторяет выбор цели игрой (FlyingAI.findMainTarget), но возвращает род целей, а не ближайшую из них. */

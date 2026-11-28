@@ -2,6 +2,7 @@ package enginetest;
 
 import arc.*;
 import arc.math.*;
+import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.content.*;
@@ -41,6 +42,11 @@ public class SquadTests{
             dryCancel();
             underFire();
             airTogether();
+            loiter(UnitTypes.flare, Blocks.duo);
+            loiter(UnitTypes.horizon, Blocks.duo);
+            //для сравнения - умеющий лететь боком. Орудия zenith бьют дальше дуо: перед ними он уже
+            //стрелял бы с точки сбора, а не ждал, поэтому турели тут подальнобойнее
+            loiter(UnitTypes.zenith, Blocks.salvo);
             escort();
             sharing();
             escortAround();
@@ -391,6 +397,63 @@ public class SquadTests{
             //Плюс шаг отряда (15 тиков): готовность считают раз в шаг, и удар может прийтись на шаг раньше -
             //тогда последние ещё подлетают (замерено 61-67 против обычных 40-55; без сбора 72-97)
             && together.spread(5) <= 75, "со сбором", together.spread(5), "без", plain.spread(5));
+    }
+
+    /**
+     * Долгое ожидание в воздухе: трое ждут троих, которым не долететь. Звенья умеют лететь только носом
+     * вперёд, и ждущие не должны уползать под огонь.
+     */
+    private void loiter(UnitType type, Block block){
+        rig.map(150, 70);
+        //сплошная линия по всей высоте карты: не облететь
+        int[] rows = {3, 11, 19, 25, 31, 33, 35, 37, 39, 45, 51, 59, 66};
+        Building[] turrets = new Building[rows.length];
+        for(int i = 0; i < rows.length; i++){
+            turrets[i] = rig.turret(block, 50, rows[i], Items.copper);
+            turrets[i].maxHealth = turrets[i].health = 1e9f;
+        }
+        core();
+        unlock(Tactic.rally);
+        Seq<Unit> free = new Seq<>(), stuck = new Seq<>();
+        for(int i = 0; i < 3; i++) free.add(spawn(type, 90 + i * 3, 34 + i % 2 * 2));
+        for(int i = 0; i < 3; i++) stuck.add(spawn(type, 101 + i * 3, 40 + i % 2 * 2));
+
+        int gather = -1, waited = 0, held = 0, burned = 0;
+        float farthest = 0f;
+        for(int t = 0; t < 1500; t++){
+            if(t % 60 == 0) keepLoaded(turrets);
+            pin(stuck);
+            tick();
+            pin(stuck);
+            Squad squad = squadOf(free.get(0));
+            if(squad == null || squad.state() != Squad.State.gather){
+                if(gather >= 0) break;
+                continue;
+            }
+            if(gather < 0) gather = t;
+            //первые три секунды звенья ещё подлетают и гасят скорость
+            if(t - gather < 180) continue;
+            for(Unit unit : free){
+                waited++;
+                if(holding(unit)) held++;
+                if(brain.squads.dangerousAt(unit.team, true, squad.toughness(), unit.x, unit.y)) burned++;
+                farthest = Math.max(farthest, unit.dst(squad.rallyX(), squad.rallyY()));
+            }
+        }
+        rig.ok(type.name + ": ждущие кружат у точки сбора и под огонь не лезут", waited > 2000
+            && held > waited * 0.95f && burned == 0 && farthest < 120f,
+            "ждали", waited / 3, "стояли", held, "под огнём", burned, "дальше всего", Mathf.round(farthest));
+    }
+
+    /** Держит юнитов на тех местах, где они появились. */
+    private final ObjectMap<Unit, Vec2> pinnedAt = new ObjectMap<>();
+
+    private void pin(Seq<Unit> units){
+        for(Unit unit : units){
+            Vec2 at = pinnedAt.get(unit, () -> new Vec2(unit.x, unit.y));
+            unit.set(at.x, at.y);
+            unit.vel.setZero();
+        }
     }
 
     private static float ahead(Unit support, Unit anchor, Building core){
