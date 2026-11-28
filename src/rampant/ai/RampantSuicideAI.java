@@ -1,6 +1,7 @@
 package rampant.ai;
 
 import arc.util.*;
+import mindustry.entities.*;
 import mindustry.ai.types.*;
 import rampant.*;
 import rampant.logic.*;
@@ -16,18 +17,32 @@ public class RampantSuicideAI extends SuicideAI implements SquadMember, Rider{
     /** Стоял ли на последнем ходу, дожидаясь транспорта. */
     private boolean awaiting;
     private final StuckWatch watch = new StuckWatch();
+    private final Dodge dodge = new Dodge();
+    private boolean dodging;
 
     public RampantSuicideAI(Brain brain){
         this.brain = brain;
         steering = new GroundSteering(brain);
     }
 
+    /** Игра ведёт ползуна прямо отсюда, updateMovement у него не зовётся. */
     @Override
-    public void updateMovement(){
+    public void updateUnit(){
         steering.clear();
-        awaiting = ride.awaited(brain, unit);
-        if(!awaiting) super.updateMovement();
-        watch.update(Time.delta, unit.x, unit.y, steering.routing && !steering.holding);
+        //кому есть кого подорвать, тот не ждёт и не уворачивается
+        boolean busy = Units.closestTarget(unit.team, unit.x, unit.y, unit.range()) != null;
+        awaiting = !busy && ride.awaited(brain, unit);
+        dodging = !busy && !awaiting && dodge.step(brain, unit);
+        if(awaiting || dodging){
+            unit.controlWeapons(false, false);
+        }else{
+            super.updateUnit();
+        }
+        watch.update(Time.delta, unit.x, unit.y, steering.routing && !steering.holding && !awaiting && !dodging);
+    }
+
+    public boolean dodging(){
+        return dodging;
     }
 
     @Override

@@ -40,6 +40,8 @@ public class Brain{
     public final Routes routes = new Routes(perf);
     public final Squads squads = new Squads(this);
     public final Volleys volleys = new Volleys();
+    /** Летящие снаряды артиллерии, от которых можно уйти. */
+    public final Shells shells = new Shells();
     /** Какие постройки сейчас проламывают сообща. */
     public final Breaches breaches = new Breaches();
     /** Кто сколько огня готов дать по каждому силовому щиту. */
@@ -84,6 +86,7 @@ public class Brain{
         volleys.reset();
         shields.clear();
         breaches.reset();
+        shells.clear();
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;
@@ -142,6 +145,8 @@ public class Brain{
         //раньше маршрутов: от проломов зависят штрафы на дорогах
         squads.update(Time.delta);
         routes.update(Time.delta, intels);
+        if(uses(Tactic.dodge)) shells.update(Time.delta);
+        else shells.clear();
 
         timer += Time.delta;
         if(timer < phaseTicks) return;

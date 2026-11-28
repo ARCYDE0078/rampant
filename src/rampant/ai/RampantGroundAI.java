@@ -35,6 +35,9 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     /** Стоял ли на последнем ходу, дожидаясь транспорта. */
     private boolean awaiting;
     private final StuckWatch watch = new StuckWatch();
+    private final Dodge dodge = new Dodge();
+    /** Уходил ли на последнем ходу из-под снаряда. */
+    private boolean dodging;
     private final float[] probe = new float[2];
     /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
     private boolean following, fleeing, kiting;
@@ -72,6 +75,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     @Override
     public void updateMovement(){
+        dodging = dodge.step(brain, unit);
+        if(dodging){
+            //боевые решения остаются прежними: орудия бьют туда же, просто с другого места
+            steering.clear();
+            flight.clear();
+            following = fleeing = flightRouting = going = awaiting = sliding = false;
+            faceTarget();
+            watch.update(Time.delta, unit.x, unit.y, false);
+            return;
+        }
         steering.clear();
         flight.clear();
         following = fleeing = kiting = flightRouting = going = awaiting = assaulting = sliding = false;
@@ -483,6 +496,10 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     /** Эта турель (или щитовой проектор), или null. */
     public @Nullable Building kiteTarget(){
         return kiting ? kite.aim(unit) : null;
+    }
+
+    public boolean dodging(){
+        return dodging;
     }
 
     /** Постройка, которую сейчас ломаем сообща, или null. */

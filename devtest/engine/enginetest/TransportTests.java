@@ -37,6 +37,7 @@ public class TransportTests{
         try{
             gating();
             delivery();
+            crawlerWaits();
             otherCarriers();
             foreignOrders();
             wounded();
@@ -172,6 +173,29 @@ public class TransportTests{
             again |= carries(mega, spider);
         }
         rig.ok("только что высаженного не подбирают снова", !again);
+    }
+
+    /** Игра ведёт ползуна не так, как остальных, - ждать носителя он должен наравне с ними. */
+    private void crawlerWaits(){
+        open(200, 60);
+        Unit mega = squads.spawn(UnitTypes.mega, 180, 30);
+        Unit crawler = squads.spawn(UnitTypes.crawler, 170, 34);
+        boolean waited = false, taken = false;
+        float x = 0f, y = 0f, drift = 0f;
+        for(int i = 0; i < 900 && !taken; i++){
+            squads.tick();
+            taken = carries(mega, crawler);
+            if(!taken && crawler.controller() instanceof RampantSuicideAI s && s.awaiting()){
+                if(!waited){
+                    x = crawler.x;
+                    y = crawler.y;
+                    waited = true;
+                }
+                drift = Math.max(drift, Mathf.dst(x, y, crawler.x, crawler.y));
+            }
+        }
+        rig.ok("ползун встаёт и ждёт носителя", waited && drift < 12f, "ждал=" + waited, "сполз на", drift);
+        rig.ok("и носитель его забирает", taken);
     }
 
     private void otherCarriers(){
