@@ -40,6 +40,8 @@ public class Brain{
     public final Routes routes = new Routes(perf);
     public final Squads squads = new Squads(this);
     public final Volleys volleys = new Volleys();
+    /** Кто сколько огня готов дать по каждому силовому щиту. */
+    public final ShieldPool shields = new ShieldPool();
     /** Разведка по командам ИИ; обычно здесь одна команда волн. */
     public final Seq<Intel> intels = new Seq<>();
 
@@ -78,6 +80,7 @@ public class Brain{
         routes.reset();
         squads.reset();
         volleys.reset();
+        shields.clear();
         timer = takeoverTimer = 0f;
         phase = 0;
         cycle = 0;

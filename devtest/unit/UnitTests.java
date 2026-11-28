@@ -17,6 +17,7 @@ public class UnitTests{
         RetreatUnitTests.run();
         KiteUnitTests.run();
         VolleyUnitTests.run();
+        ShieldUnitTests.run();
         FlightUnitTests.run();
         TransportUnitTests.run();
         PincerUnitTests.run();

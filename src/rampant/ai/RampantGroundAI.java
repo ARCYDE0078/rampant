@@ -6,6 +6,7 @@ import mindustry.ai.types.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.type.*;
+import mindustry.world.blocks.defense.*;
 import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
@@ -157,8 +158,28 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     public void updateWeapons(){
         super.updateWeapons();
         //игра наводит оружие раньше, чем делает ход: kiting и турель здесь - с прошлого тика
-        if(kiting) shootBursts();
+        if(kiting){
+            ForceProjector.ForceBuild dome = kite.dome(unit);
+            if(dome != null) shootDome(dome);
+            else shootBursts();
+        }
         volley();
+    }
+
+    /** Проектор в середине купола дальше своей дальности, и игра огня не откроет - а снаряду хватит и купола. */
+    private void shootDome(ForceProjector.ForceBuild dome){
+        if(!shouldFire() || !shouldShoot()) return;
+        float rotation = unit.rotation - 90f;
+        float edge = dome.realRadius() * ShieldRules.inradius;
+        for(WeaponMount mount : unit.mounts){
+            Weapon weapon = mount.weapon;
+            //уже стреляющее (хоть по юниту поближе) не трогаем
+            if(mount.shoot || !KiteSteering.hitsGround(weapon) || KiteSteering.pierces(weapon)) continue;
+            float x = unit.x + Angles.trnsx(rotation, weapon.x, weapon.y),
+                y = unit.y + Angles.trnsy(rotation, weapon.x, weapon.y);
+            if(!dome.within(x, y, KiteSteering.flight(weapon) + edge)) continue;
+            force(mount, dome);
+        }
     }
 
     /** Дальше самих снарядов, где достают одни осколки, игра стрелять не станет - открываем огонь сами. */
@@ -175,12 +196,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             float x = unit.x + Angles.trnsx(rotation, weapon.x, weapon.y),
                 y = unit.y + Angles.trnsy(rotation, weapon.x, weapon.y);
             if(!turret.within(x, y, weapon.range() + burst + turret.block.size * tilesize / 2f)) continue;
-            mount.target = turret;
-            mount.shoot = mount.rotate = true;
-            mount.aimX = unit.aimX = turret.x;
-            mount.aimY = unit.aimY = turret.y;
-            unit.isShooting = true;
+            force(mount, turret);
         }
+    }
+
+    private void force(WeaponMount mount, Building build){
+        mount.target = build;
+        mount.shoot = mount.rotate = true;
+        mount.aimX = unit.aimX = build.x;
+        mount.aimY = unit.aimY = build.y;
+        unit.isShooting = true;
     }
 
     /** Залповое орудие не стреляет, пока не готовы стоящие рядом. */
@@ -348,9 +373,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         return kiting;
     }
 
-    /** Эта турель, или null. */
+    /** Эта турель (или щитовой проектор), или null. */
     public @Nullable Building kiteTarget(){
         return kiting ? kite.aim(unit) : null;
+    }
+
+    /** Бил ли на последнем ходу по стоящему куполу. */
+    public boolean breaching(){
+        return kiting && kite.dome(unit) != null;
     }
 
     /** Отступал ли на последнем ходу. */
