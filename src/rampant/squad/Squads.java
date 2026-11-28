@@ -40,6 +40,7 @@ public class Squads{
     public final Raids raids;
     public final Baits baits;
     public final Hunts hunts;
+    public final Rotation rotation;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -52,6 +53,7 @@ public class Squads{
         raids = new Raids(brain);
         baits = new Baits(brain);
         hunts = new Hunts(brain);
+        rotation = new Rotation(brain);
     }
 
     /** Новая карта. */
@@ -76,6 +78,7 @@ public class Squads{
     private static void forget(Member m){
         m.squad = null;
         m.anchor = null;
+        m.medic = m.patient = null;
         m.rearguard = false;
     }
 
@@ -88,7 +91,8 @@ public class Squads{
         now += delta;
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
             && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
-            && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait) && !brain.uses(Tactic.hunt)){
+            && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait) && !brain.uses(Tactic.hunt)
+            && !brain.uses(Tactic.rotation)){
             if(list.size > 0 || hunts.list().size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -104,6 +108,8 @@ public class Squads{
         hunts.update(this, now);
         enlist();
         merge();
+        //до саппортов: уходящему к лекарю опекуны не нужны, они остаются со здоровыми
+        rotation.update(this, list, now);
         supports.assign(brain, list, now);
         for(int i = 0; i < list.size; i++){
             Squad squad = list.get(i);
@@ -275,13 +281,16 @@ public class Squads{
                 }
                 alive += vitality;
                 dps += Math.max(0f, unit.type.estimateDps());
-                count++;
-                health += unit.maxHealth;
-                hitSize += unit.hitSize;
-                if(own == ThreatCost.light) light++;
-                else if(own == ThreatCost.medium) medium++;
-                else heavy++;
-                if(now - m.readyAt <= SquadRules.freshTicks) ready++;
+                //ушедшего к лекарю перед ударом не ждут; потери же его считаются как обычно
+                if(m.medic == null){
+                    count++;
+                    health += unit.maxHealth;
+                    hitSize += unit.hitSize;
+                    if(own == ThreatCost.light) light++;
+                    else if(own == ThreatCost.medium) medium++;
+                    else heavy++;
+                    if(now - m.readyAt <= SquadRules.freshTicks) ready++;
+                }
             }
             m.vitality = vitality;
         }
@@ -303,11 +312,12 @@ public class Squads{
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             m.rearguard = false;
-            if(!on || m.anchor() != null) continue;
+            if(!on || m.anchor() != null || m.medic != null) continue;
             float range = m.unit.type.maxRange, shield = 0f;
             for(int j = 0; j < squad.members.size; j++){
                 Member other = squad.members.get(j);
-                if(other != m && other.anchor() == null && SpreadRules.shields(other.unit.type.maxRange, range)){
+                if(other != m && other.anchor() == null && other.medic == null
+                    && SpreadRules.shields(other.unit.type.maxRange, range)){
                     shield += other.unit.maxHealth;
                 }
             }
@@ -339,7 +349,7 @@ public class Squads{
         boolean waiting = false;
         for(int i = 0; i < squad.members.size; i++){
             Member other = squad.members.get(i);
-            if(other == m || other.anchor() != null || !other.present()
+            if(other == m || other.anchor() != null || other.medic != null || !other.present()
                 || !SpreadRules.shields(other.unit.type.maxRange, unit.type.maxRange)
                 || !unit.within(other.unit, SpreadRules.formationReach)) continue;
             int x = other.unit.tileX(), y = other.unit.tileY();
@@ -635,7 +645,7 @@ public class Squads{
         //кого не дождались, тот не часть этой волны: соберётся с такими же отставшими
         for(int i = squad.members.size - 1; i >= 0; i--){
             Member m = squad.members.get(i);
-            if(m.anchor() != null || now - m.readyAt <= SquadRules.freshTicks
+            if(m.anchor() != null || m.medic != null || m.patient != null || now - m.readyAt <= SquadRules.freshTicks
                 || m.unit.within(squad.rallyX, squad.rallyY, SquadRules.joinRadius)) continue;
             squad.members.remove(i);
             forget(m);

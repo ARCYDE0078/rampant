@@ -30,6 +30,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final SupportSteering support;
     private final KiteSteering kite;
     private final FlightSteering flight;
+    private final RotationSteering mend = new RotationSteering();
     private final Member member = new Member(this);
     private final Ride ride = new Ride();
     private final Volleys.Seat seat = new Volleys.Seat();
@@ -42,6 +43,8 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final float[] probe = new float[2];
     /** kiting живёт до следующего хода: по нему же наводится оружие в начале следующего тика. */
     private boolean following, fleeing, kiting;
+    /** Отходил ли на последнем ходу раненым к лекарю и дожидался ли сам, как лекарь, раненого. */
+    private boolean mending, attending;
     /** Цель налёта, которую расстреливаем, стоя на месте; как и kiting, живёт до следующего хода. */
     private @Nullable Building prey;
     /** Общий пролом: что решено и когда решать снова. */
@@ -85,14 +88,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             //боевые решения остаются прежними: орудия бьют туда же, просто с другого места
             steering.clear();
             flight.clear();
-            following = fleeing = flightRouting = going = awaiting = sliding = false;
+            following = fleeing = flightRouting = going = awaiting = sliding = mending = attending = false;
             faceTarget();
             watch.update(Time.delta, unit.x, unit.y, false);
             return;
         }
         steering.clear();
         flight.clear();
-        following = fleeing = kiting = flightRouting = going = awaiting = assaulting = sliding = false;
+        following = fleeing = kiting = flightRouting = going = awaiting = assaulting = sliding = mending = attending = false;
         Building previous = prey;
         prey = null;
         act(previous);
@@ -126,6 +129,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 faceTarget();
                 return;
             }
+            if(!raiding && rotate()) return;
             //опекающий уже примерялся к турелям - рядом с опекаемым
             boolean leashed = false;
             if(brain.uses(Tactic.support)){
@@ -174,6 +178,23 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         }
         assault();
         super.updateMovement();
+    }
+
+    /** Смена передовой: раненым - за спину лекаря, лекарю - дождаться раненого. @return false - ни то ни другое */
+    private boolean rotate(){
+        Unit medic = brain.squads.rotation.medicOf(this, unit);
+        if(medic != null && mend.fallBack(this, unit, medic)){
+            mending = true;
+        }else{
+            Unit patient = brain.squads.rotation.patientOf(this, unit);
+            if(patient == null) return false;
+            mend.attend(this, unit, patient, brain.squads.dangerousAt(unit.team, false,
+                brain.squads.toughnessFor(this, unit), unit.x, unit.y));
+            attending = true;
+        }
+        going = mend.walking;
+        flight.settle(this, unit, !mend.walking);
+        return true;
     }
 
     /** Выбирает, какую постройку на дороге ломать вместе с соседями. */
@@ -422,7 +443,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     @Override
     public boolean boardable(){
         //налётчика унесли бы к ядру
-        return !fleeing && !following && !kiting && !flightRouting && !flight.up()
+        return !fleeing && !following && !kiting && !mending && !attending && !flightRouting && !flight.up()
             && !brain.squads.raids.raiding(this, unit);
     }
 
@@ -439,6 +460,13 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     /** Ждал ли на последнем ходу транспорт. */
     public boolean awaiting(){
         return awaiting;
+    }
+
+    @Override
+    public boolean canRotate(){
+        //взлетевшему за спину лекаря не уйти: полётом правит своя тактика
+        return !watch.fallingBack() && !unit.isFlying() && !flight.up()
+            && unit.type.flowfieldPathType != Pathfinder.costNone;
     }
 
     @Override
@@ -505,6 +533,16 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     public boolean dodging(){
         return dodging;
+    }
+
+    /** Отходил ли на последнем ходу раненым за спину лекаря. */
+    public boolean mending(){
+        return mending;
+    }
+
+    /** Дожидался ли на последнем ходу раненого как лекарь. */
+    public boolean attending(){
+        return attending;
     }
 
     /** Постройка, которую сейчас ломаем сообща, или null. */

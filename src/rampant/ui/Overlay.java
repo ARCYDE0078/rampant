@@ -31,7 +31,7 @@ public class Overlay{
         retreatColor = Color.valueOf("f2f2f2"), kiteColor = Color.valueOf("ff8ad8"),
         carryColor = Color.valueOf("a98bff"), flankColor = Color.valueOf("4a7bff"),
         decoyColor = Color.valueOf("b0ff3d"), raidColor = Color.valueOf("12d6a0"),
-        baitColor = Color.valueOf("ffc8a0");
+        baitColor = Color.valueOf("ffc8a0"), mendColor = Color.valueOf("c99366");
 
     private final Brain brain;
 
@@ -156,7 +156,8 @@ public class Overlay{
      * Белая линия с квадратом - куда отряд отходит, красный треугольник - идёт до конца. Розовый пунктир -
      * какую турель расстреливают издалека, голубое кольцо вокруг юнита - он перелетает. Ромб у отряда -
      * особая задача: синий и салатовый - клещи (обход и приманка), бирюзовый - налёт. Знак паузы над юнитом -
-     * пережидает тяжёлый залп, пока вперёд идут дешёвые.
+     * пережидает тяжёлый залп, пока вперёд идут дешёвые. Коричневая линия с крестиком над юнитом - раненый
+     * отходит к лекарю.
      */
     private void drawSquads(){
         for(Squad squad : brain.squads.list()){
@@ -189,6 +190,16 @@ public class Overlay{
             for(Member member : squad.members()){
                 Unit unit = member.unit(), anchor = member.anchor();
                 if(anchor != null) Lines.line(unit.x, unit.y, anchor.x, anchor.y);
+            }
+            Draw.color(mendColor, 0.95f);
+            Lines.stroke(2f);
+            for(Member member : squad.members()){
+                Unit unit = member.unit(), medic = member.medic();
+                if(medic == null) continue;
+                Lines.line(unit.x, unit.y, medic.x, medic.y);
+                float top = unit.y + unit.hitSize / 2f + 7f;
+                Lines.line(unit.x - 4f, top, unit.x + 4f, top);
+                Lines.line(unit.x, top - 4f, unit.x, top + 4f);
             }
             drawRoles(squad);
         }

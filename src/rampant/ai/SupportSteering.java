@@ -33,7 +33,7 @@ final class SupportSteering{
 
         float gap = Math.min(Supports.auraReach(unit.type) * reachShare,
             anchor.hitSize / 2f + unit.hitSize / 2f + followGap);
-        heading(anchor);
+        heading(anchor, heading);
         float x = anchor.x - heading.x * gap, y = anchor.y - heading.y * gap;
         //за спиной стена или вода - подходим к самому опекаемому
         if(!DirectPath.passable(ai.mines(), unit, World.toTile(x), World.toTile(y))){
@@ -56,8 +56,8 @@ final class SupportSteering{
         return true;
     }
 
-    /** Куда идёт опекаемый: по его дороге, а без неё - в сторону ядра противника. */
-    private static void heading(Unit anchor){
+    /** Куда идёт юнит: по его дороге, а без неё - в сторону ядра противника. */
+    static void heading(Unit anchor, Vec2 out){
         Tile tile = anchor.tileOn();
         if(tile != null && anchor.controller() instanceof Routes.Routed routed){
             Routes.Slot slot = routed.routeSlot();
@@ -65,14 +65,14 @@ final class SupportSteering{
             if(field != null && field.width == world.width() && field.height == world.height()){
                 int next = field.next(tile.x, tile.y);
                 if(next >= 0 && next != tile.x + tile.y * field.width){
-                    heading.set(next % field.width - tile.x, next / field.width - tile.y).nor();
+                    out.set(next % field.width - tile.x, next / field.width - tile.y).nor();
                     return;
                 }
             }
         }
         Building core = anchor.closestEnemyCore();
-        if(core == null) heading.setZero();
-        else heading.set(core.x - anchor.x, core.y - anchor.y).nor();
+        if(core == null) out.setZero();
+        else out.set(core.x - anchor.x, core.y - anchor.y).nor();
     }
 
     /** Напрямик нельзя: если мы позади - догоняем по дороге, если впереди - ждём на месте. */

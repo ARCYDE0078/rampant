@@ -27,6 +27,12 @@ public final class Member{
     boolean rearguard;
     /** Сколько уже прождал приманок и когда ждал в последний раз. Смена отряда терпения не прибавляет. */
     float baitWaited, baitAt = never;
+    /** Смена передовой: к какому лекарю отходим, а у самого лекаря - ближайший из идущих к нему. */
+    @Nullable Member medic, patient;
+    /** С какого момента отходим, лучшая доля здоровья за это время и когда она в последний раз выросла. */
+    float mendSince, mendBest, mendProgressAt;
+    /** После неудачного лечения снова не отходим до этого момента. */
+    float mendReadyAt = never;
 
     public Member(SquadMember owner){
         this.owner = owner;
@@ -49,6 +55,11 @@ public final class Member{
     public @Nullable Unit anchor(){
         Unit a = anchor;
         return a != null && unit != null && a.isAdded() && !a.dead && a.team == unit.team ? a : null;
+    }
+
+    /** Лекарь, к которому отходит этот раненый, или null. */
+    public @Nullable Unit medic(){
+        return medic != null && medic.present() ? medic.unit : null;
     }
 
     /** Место ли ему в заднем ряду (по прошлому обходу отрядов). */
