@@ -10,6 +10,7 @@ import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -179,7 +180,7 @@ public final class Raids{
             }
             start = intel.grid.index(lead.x, lead.y);
         }else{
-            RouteField main = brain.routes.ground(squad.team, squad.kind, squad.toughness).field();
+            RouteField main = brain.routes.ground(squad.team, squad.kind, squad.toughness, true).field();
             if(!fits(main) || lead.tileOn() == null) return;
             start = lead.tileX() + lead.tileY() * main.width;
             int count = main.trace(start, buffer());
@@ -203,11 +204,12 @@ public final class Raids{
         }
         plans.add(plan);
         //заказываем сразу: расчёт маршрутов идёт в этом же тике, сразу после отрядов
-        request(plan, squad.toughness);
+        request(plan, squad.toughness, true);
     }
 
-    private Routes.Slot request(Plan plan, int toughness){
-        return brain.routes.raid(plan.team, plan.air, plan.costType, toughness, plan.id, plan.targets, plan.start);
+    private Routes.Slot request(Plan plan, int toughness, boolean breaker){
+        return brain.routes.raid(plan.team, plan.air, plan.costType, toughness, breaker, plan.id, plan.targets,
+            plan.start);
     }
 
     /** Убирает цели, которых больше нет или которые перестали быть целями. */
@@ -240,7 +242,7 @@ public final class Raids{
             return;
         }
 
-        RouteField field = request(plan, squad.toughness).field();
+        RouteField field = request(plan, squad.toughness, true).field();
         if(field == null || (!plan.air && !fits(field))){
             if(now - plan.since > RaidRules.planTicks) reject(intel, plan, now);
             return;
@@ -426,7 +428,7 @@ public final class Raids{
     public @Nullable Routes.Slot slot(SquadMember owner, Unit unit, int costType, int toughness){
         Plan plan = planOf(owner, unit);
         if(plan == null || plan.air != unit.type.flying || (!plan.air && plan.costType != costType)) return null;
-        return request(plan, toughness);
+        return request(plan, toughness, Arms.breaker(unit));
     }
 
     /**

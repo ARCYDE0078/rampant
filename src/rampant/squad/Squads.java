@@ -39,9 +39,13 @@ public class Squads{
     public final Pincers pincers;
     public final Raids raids;
     public final Baits baits;
+    public final Teases teases;
     public final Hunts hunts;
     public final Rotation rotation;
     public final Guards guards;
+    public final Vanguard vanguard;
+    public final Midline midline;
+    public final Perimeter perimeter;
     private float now, timer;
     /** Сколько убежищ ещё можно посчитать за этот обход. */
     private int refugeBudget;
@@ -53,9 +57,13 @@ public class Squads{
         pincers = new Pincers(brain);
         raids = new Raids(brain);
         baits = new Baits(brain);
+        teases = new Teases(brain);
         hunts = new Hunts(brain);
         rotation = new Rotation(brain);
         guards = new Guards(brain);
+        vanguard = new Vanguard(brain);
+        midline = new Midline(brain);
+        perimeter = new Perimeter(brain);
     }
 
     /** Новая карта. */
@@ -69,6 +77,8 @@ public class Squads{
         pincers.reset();
         raids.reset();
         baits.reset();
+        teases.reset();
+        perimeter.reset();
         hunts.reset();
         guards.reset();
         for(int i = 0; i < list.size; i++){
@@ -82,6 +92,7 @@ public class Squads{
         m.squad = null;
         m.anchor = null;
         m.medic = m.patient = null;
+        m.tease = null;
         m.rearguard = false;
     }
 
@@ -95,7 +106,8 @@ public class Squads{
         if(!brain.uses(Tactic.rally) && !brain.uses(Tactic.support) && !brain.uses(Tactic.callBreach)
             && !brain.uses(Tactic.retreat) && !brain.uses(Tactic.pincers) && !brain.uses(Tactic.spread)
             && !brain.uses(Tactic.sabotage) && !brain.uses(Tactic.bait) && !brain.uses(Tactic.hunt)
-            && !brain.uses(Tactic.rotation) && !brain.uses(Tactic.guard)){
+            && !brain.uses(Tactic.rotation) && !brain.uses(Tactic.guard) && !brain.uses(Tactic.tease)
+            && !brain.uses(Tactic.vanguard) && !brain.uses(Tactic.perimeter) && !brain.uses(Tactic.midline)){
             if(list.size > 0 || hunts.list().size > 0 || guards.list().size > 0) release();
             hotspots.clear();
             timer = 0f;
@@ -109,6 +121,8 @@ public class Squads{
         hotspots.expire(now);
         prune();
         hunts.update(this, now);
+        //до набора: ушедших в эскорт в отряды уже не берут
+        perimeter.update(this, now);
         enlist();
         merge();
         //до саппортов: уходящему к лекарю опекуны не нужны, они остаются со здоровыми
@@ -123,6 +137,8 @@ public class Squads{
         pincers.update(this, list, now);
         raids.update(this, list, now);
         baits.update();
+        //после тех, кто перекраивает отряды: дразнить посылают из окончательного состава
+        teases.update(list);
         for(int i = 0; i < list.size; i++) formUp(list.get(i));
         refugeBudget = refugesPerUpdate;
         //отставшие при атаке выходят из отрядов; новый отряд им найдётся в следующий обход
@@ -268,6 +284,11 @@ public class Squads{
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             Unit unit = m.unit;
+            //дразнящий живёт сам по себе: его огонь и раны не говорят о том, каково отряду
+            if(m.tease != null){
+                m.vitality = vitality(unit);
+                continue;
+            }
             int own = ThreatCost.toughness(unit.type.health);
             if(dangerousAt(squad.team, squad.flying(), own, unit.x, unit.y)){
                 squad.lastDanger = now;
@@ -317,12 +338,14 @@ public class Squads{
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
             m.rearguard = false;
-            if(!on || m.anchor() != null || m.medic != null) continue;
+            //щитоносцу в задний ряд незачем: с целым щитом он впереди, а со сбитым его уводит свой ход
+            if(!on || m.anchor() != null || m.medic != null || m.tease != null
+                || vanguard.up(m) || vanguard.broken(m)) continue;
             float range = m.unit.type.maxRange, shield = 0f;
             for(int j = 0; j < squad.members.size; j++){
                 Member other = squad.members.get(j);
-                if(other != m && other.anchor() == null && other.medic == null
-                    && SpreadRules.shields(other.unit.type.maxRange, range)){
+                if(other != m && other.anchor() == null && other.medic == null && other.tease == null
+                    && SpreadRules.shields(other.unit.type.maxRange, range) && !vanguard.broken(other)){
                     shield += other.unit.maxHealth;
                 }
             }
@@ -348,18 +371,19 @@ public class Squads{
             if(next < 0) break;
             ahead = next;
         }
-        int threshold = field.dist[ahead];
+        //не по цене дороги: огонь на клетках делает её неровной, и щиты впереди казались бы отставшими
+        int threshold = field.stepsLeft(ahead);
         if(threshold == FieldSolver.unreachable) return 1f;
 
         boolean waiting = false;
         for(int i = 0; i < squad.members.size; i++){
             Member other = squad.members.get(i);
-            if(other == m || other.anchor() != null || other.medic != null || !other.present()
+            if(other == m || other.anchor() != null || other.medic != null || other.tease != null || !other.present()
                 || !SpreadRules.shields(other.unit.type.maxRange, unit.type.maxRange)
-                || !unit.within(other.unit, SpreadRules.formationReach)) continue;
+                || !unit.within(other.unit, SpreadRules.formationReach) || vanguard.broken(other)) continue;
             int x = other.unit.tileX(), y = other.unit.tileY();
             if(x < 0 || y < 0 || x >= width || y >= field.height) continue;
-            int there = field.dist[x + y * width];
+            int there = field.stepsLeft(x + y * width);
             if(there == FieldSolver.unreachable) continue;
             if(there <= threshold) return 1f;
             waiting = true;
@@ -650,7 +674,8 @@ public class Squads{
         //кого не дождались, тот не часть этой волны: соберётся с такими же отставшими
         for(int i = squad.members.size - 1; i >= 0; i--){
             Member m = squad.members.get(i);
-            if(m.anchor() != null || m.medic != null || m.patient != null || now - m.readyAt <= SquadRules.freshTicks
+            if(m.anchor() != null || m.medic != null || m.patient != null || m.tease != null
+                || now - m.readyAt <= SquadRules.freshTicks
                 || m.unit.within(squad.rallyX, squad.rallyY, SquadRules.joinRadius)) continue;
             squad.members.remove(i);
             forget(m);
@@ -718,7 +743,7 @@ public class Squads{
         if(squad == null || m.unit != unit) return false;
         if(front) squad.lastFront = squad.lastDanger = now;
         //под огнём не стоят никогда; приманка не стоит вовсе - её дело шуметь, а защитникам ждать некогда
-        if(!safeHere || m.anchor() != null || !brain.uses(Tactic.rally) || squad.role == Squad.Role.decoy
+        if(!safeHere || m.anchor() != null || m.tease != null || !brain.uses(Tactic.rally) || squad.role == Squad.Role.decoy
             || squad.role == Squad.Role.guard) return false;
 
         if(squad.state == Squad.State.march){
@@ -780,13 +805,28 @@ public class Squads{
         return squad != null && m.unit == unit && squad.state == Squad.State.charge && brain.uses(Tactic.retreat);
     }
 
+    /** Копится ли отряд этого юнита перед огнём. */
+    public boolean gathering(SquadMember owner, Unit unit){
+        Member m = owner.member();
+        Squad squad = m.squad;
+        return squad != null && m.unit == unit && squad.state == Squad.State.gather;
+    }
+
+    /** Из тех ли он отрядов, что перед огнём собираются вместе: поодиночке под него такому незачем. */
+    public boolean rallies(SquadMember owner, Unit unit){
+        Member m = owner.member();
+        Squad squad = m.squad;
+        return squad != null && m.unit == unit && squad.state == Squad.State.march
+            && squad.eligible >= SquadRules.minToRally && brain.uses(Tactic.rally);
+    }
+
     /** Погиб кто-то из врагов игрока. */
     public void unitLost(Unit unit){
         if(unit.controller() instanceof SquadMember owner){
             Member m = owner.member();
             Squad squad = m.squad;
             if(squad != null && m.unit == unit){
-                if(m.anchor() == null){
+                if(m.anchor() == null && m.tease == null){
                     if(squad.state == Squad.State.gather) squad.lost += m.vitality;
                     //всё, что у него оставалось на прошлом обходе, - тоже потеря отряда
                     squad.losses.add(now, m.vitality);

@@ -111,6 +111,7 @@ public final class RaidIntel{
                 any = true;
             }
             intel.grid.addDisc(forget, info.x, info.y, info.range + Intel.rangeMargin, 0f, 1f);
+            intel.fire.settle(info.pos, info.dpsGround);
         }
         if(!any) return;
         IntelGrid.settle(intel.grid.routeGround, intel.grid.ground, forget);

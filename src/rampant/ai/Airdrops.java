@@ -95,13 +95,13 @@ public final class Airdrops{
     /** Дорога носителя к целям десанта. */
     Routes.Slot airSlot(Airdrop drop, int toughness){
         drop.used = state.tick;
-        return brain.routes.raid(drop.team, true, 0, toughness, drop.tag, drop.targets(), drop.from);
+        return brain.routes.raid(drop.team, true, 0, toughness, false, drop.tag, drop.targets(), drop.from);
     }
 
     /** Наземная дорога к целям десанта - для высаженных. */
-    Routes.Slot groundSlot(Airdrop drop, int costType, int toughness){
+    Routes.Slot groundSlot(Airdrop drop, int costType, int toughness, boolean breaker){
         drop.used = state.tick;
-        return brain.routes.raid(drop.team, false, costType, toughness, drop.tag, drop.targets(), -1);
+        return brain.routes.raid(drop.team, false, costType, toughness, breaker, drop.tag, drop.targets(), -1);
     }
 
     private IntFloatMap rejectedBy(Team team){

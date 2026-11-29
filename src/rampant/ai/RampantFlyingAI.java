@@ -19,7 +19,8 @@ import static mindustry.world.meta.BlockFlag.*;
 /**
  * Летающий ИИ игры, который выбирает, какую из подходящих целей меньше прикрывают, и летит к ней
  * в обход зенитных турелей. Перед огнём ждёт свой отряд, вблизи цели атакует как обычно. Умеющий
- * носить сперва перевозит наземных. Когда бьют по своей базе неподалёку, может отвлечься на защиту.
+ * носить сперва перевозит наземных. Когда бьют по своей базе неподалёку, может отвлечься на защиту,
+ * а приставленный к осаждающему держится возле него и отгоняет противника.
  */
 public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     /** Тот же набор, из которого игра выбирает цель при «случайных целях волн». */
@@ -55,6 +56,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     private boolean defending;
     /** Идёт ли в налёт: живёт до следующего хода, по нему же в начале тика наводится оружие. */
     private boolean raiding;
+    /** Кого прикрывал на последнем ходу и от кого отбивался, или null. */
+    private @Nullable Unit ward, foe;
 
     public RampantFlyingAI(Brain brain){
         this.brain = brain;
@@ -68,7 +71,17 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
 
     @Override
     public boolean enlistable(){
-        return !transport.busy();
+        return !transport.busy() && !member.escorting();
+    }
+
+    @Override
+    public boolean canEscort(){
+        return !transport.busy() && unit.isFlying() && unit.hasWeapons() && brain.uses(Tactic.airAvoid);
+    }
+
+    /** Кого прикрывал на последнем ходу, или null. */
+    public @Nullable Unit ward(){
+        return ward;
     }
 
     @Override
@@ -83,12 +96,12 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
 
     @Override
     public boolean canRaid(){
-        return !transport.busy() && unit.type.targetGround && KiteSteering.reach(unit) > 0f;
+        return !transport.busy() && !member.escorting() && unit.type.targetGround && KiteSteering.reach(unit) > 0f;
     }
 
     @Override
     public boolean canGuard(){
-        return !transport.busy();
+        return !transport.busy() && !member.escorting();
     }
 
     /** Летел ли на последнем ходу защищать свою базу. */
@@ -99,7 +112,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     @Override
     public boolean canHunt(){
         //умеющему носить наземных есть дело поважнее
-        return !transport.busy() && unit.isFlying() && unit.hasWeapons() && unit.type.speed >= HuntRules.minSpeed
+        return !transport.busy() && !member.escorting() && unit.isFlying() && unit.hasWeapons()
+            && unit.type.speed >= HuntRules.minSpeed
             && !(unit instanceof Payloadc && unit.type.pickupUnits && unit.type.payloadCapacity > 0f);
     }
 
@@ -135,12 +149,15 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     public void updateMovement(){
         slot = null;
         routing = holding = fleeing = defending = false;
+        ward = foe = null;
         raiding = brain.squads.raids.raiding(this, unit);
+        Perimeter.Escort escort = brain.squads.perimeter.escort(this, unit);
 
         //за новую перевозку не берётся тот, чей отряд отступает, идёт до конца или в налёте;
         //а начатая важнее: раненый носитель сперва высаживает груз и только потом бежит
         Refuge refuge = brain.squads.retreatOf(this, unit);
-        if(transport.step(this, unit, refuge == null && !raiding && !brain.squads.charging(this, unit))){
+        if(transport.step(this, unit, refuge == null && !raiding && escort == null
+            && !brain.squads.charging(this, unit))){
             if(transport.busy()) brain.squads.leave(member);
             forget();
             return;
@@ -166,6 +183,13 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
             planTimer = 0f;
             defending = true;
             defend(alarm);
+            return;
+        }
+
+        if(escort != null){
+            forget();
+            planTimer = 0f;
+            protect(escort);
             return;
         }
 
@@ -227,6 +251,33 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
         unloadPayloads();
         brain.squads.hunts.aim(this, unit, move).sub(unit).setLength(prefSpeed());
         dash();
+    }
+
+    /** Эскорт: на своём месте возле осаждающего, а подлетевшего противника атакует как обычно. */
+    private void protect(Perimeter.Escort escort){
+        ward = escort.ward;
+        foe = brain.squads.perimeter.threat(unit, ward);
+        if(foe != null){
+            target = foe;
+            if(unit.within(foe, unit.range() + foe.hitSize / 2f)){
+                super.updateMovement();
+                return;
+            }
+            unloadPayloads();
+            SiegeSteering.fly(brain, this, unit, foe.x, foe.y);
+            unit.lookAt(foe);
+            return;
+        }
+
+        unloadPayloads();
+        brain.squads.perimeter.station(escort, unit, rally);
+        if(!unit.type.omniMovement && unit.within(rally, loiterRadius * 2f)){
+            circle(rally);
+            return;
+        }
+        SiegeSteering.fly(brain, this, unit, rally.x, rally.y);
+        if(target != null && unit.within(target, unit.range())) unit.lookAt(target);
+        else if(unit.moving()) unit.lookAt(unit.vel().angle());
     }
 
     /** Летит по направлению move, сворачивая от зениток и не слипаясь с соседями. */
@@ -470,6 +521,12 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     public Teamc findMainTarget(float x, float y, float range, boolean air, boolean ground){
         Unit prey = brain.squads.hunts.prey(this, unit);
         if(prey != null) return prey;
+        //эскорт не высматривает дальние цели: бьёт то, что достаёт со своего места
+        //именно target: findTarget игры сам спрашивает findMainTarget, и вышел бы бесконечный круг
+        if(ward != null){
+            return foe != null && foe.isAdded() && !foe.dead && foe.within(x, y, range + foe.hitSize / 2f)
+                ? foe : target(x, y, range, air, ground);
+        }
         if(!valid(goal)) return super.findMainTarget(x, y, range, air, ground);
 
         Teamc nearestCore = targetFlag(x, y, core, true);
@@ -481,6 +538,8 @@ public class RampantFlyingAI extends FlyingAI implements SquadMember, Carrier{
     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
         Unit prey = brain.squads.hunts.prey(this, unit);
         if(prey != null && (prey.isFlying() ? air : ground) && prey.within(x, y, range + prey.hitSize / 2f)) return prey;
+        if(foe != null && foe.isAdded() && !foe.dead && (foe.isFlying() ? air : ground)
+            && foe.within(x, y, range + foe.hitSize / 2f)) return foe;
         //налётчик не отвлекается на то, что подвернулось ближе его цели
         if(raiding && engaged && ground && valid(goal)
             && Mathf.within(x, y, goal.x, goal.y, range + goal.block.size * tilesize / 2f)) return goal;

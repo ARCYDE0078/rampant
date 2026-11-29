@@ -34,6 +34,10 @@ public class Intel{
     public final IntelGrid grid;
     /** Что из чужого стоит громить налётом. */
     public final RaidIntel raids;
+    /** Память об огне по земле по каждой турели - из неё тепловая карта для прокладки дорог. */
+    public final FireMemory fire = new FireMemory();
+    /** По чему к турелям идут патроны и жидкость; обходится, только когда кому-то понадобилось. */
+    public final Feeders feeders = new Feeders();
 
     /** Турели противника с последнего обхода. */
     public final Seq<TurretInfo> turrets = new Seq<>(false);
@@ -70,6 +74,21 @@ public class Intel{
         float keep = (float)Math.pow(0.5, ticks / routeHalfLife);
         IntelGrid.follow(grid.routeGround, grid.ground, keep);
         IntelGrid.follow(grid.routeAir, grid.air, keep);
+        rememberFire(recon, keep);
+    }
+
+    private void rememberFire(boolean recon, float keep){
+        fire.fade(keep);
+        for(int i = 0; i < turrets.size; i++){
+            TurretInfo t = turrets.get(i);
+            if(recon && !t.seen) continue;
+            fire.report(t.pos, t.x, t.y, t.range, t.minRange, t.dpsGround);
+        }
+    }
+
+    /** Тепловая карта огня по земле, по которой прокладываются дороги. */
+    public FireDiscs groundFire(){
+        return fire.discs(rangeMargin);
     }
 
     private void scanTurrets(){
@@ -97,6 +116,7 @@ public class Intel{
             info.minRange = build instanceof Turret.TurretBuild tb ? tb.minRange() : 0f;
             info.dpsGround = hitsGround ? dps : 0f;
             info.dpsAir = hitsAir ? dps : 0f;
+            info.antiAir = hitsAir;
             info.splash = dps > 0f ? splashOf(turret) : 0f;
             info.heavy = dps > 0f ? heavyOf(turret) : 0f;
             info.seen = seen.get(info.pos, -1) == build.block.id;
@@ -146,7 +166,7 @@ public class Intel{
      * Сколько снарядов вылетает за выстрел. Считается по устройству узора: у составного (смайт) своё
      * shots равно единице, а вызывать сам узор нельзя - некоторые тратят общий генератор случайных чисел.
      */
-    private static int bullets(ShootPattern pattern){
+    static int bullets(ShootPattern pattern){
         if(pattern instanceof ShootMulti multi){
             int branches = 0;
             for(ShootPattern branch : multi.dest) branches += bullets(branch);
@@ -206,18 +226,7 @@ public class Intel{
 
     /** Урон в секунду, который турель способна выдать прямо сейчас; без патронов или питания - 0. */
     private static float dpsOf(BaseTurret.BaseTurretBuild turret){
-        //без питания, обязательной жидкости или выключенная процессором турель не опасна;
-        //оценка игры у непрерывных турелей это не учитывает
-        if(turret.potentialEfficiency <= 0f) return 0f;
-        if(dryLaser(turret)) return 0f;
-        //у притягивающего луча (параллакс) оценка игры равна 0, пока ему некого держать, а КПД обнуляется
-        //вместе с потреблением. Нам нужна угроза «если подлететь», поэтому берём возможный КПД
-        if(turret instanceof TractorBeamTurret.TractorBeamBuild beam){
-            return ((TractorBeamTurret)beam.block).damage * 60f * beam.potentialEfficiency
-                * beam.coolantMultiplier * beam.timeScale();
-        }
-        //для остальных игра сама учитывает патроны, питание, жидкости и ускорение
-        return turret.estimateDps();
+        return dryLaser(turret) ? 0f : TurretFire.dps(turret);
     }
 
     /** Турель замечена, если рядом оказался свой юнит или она по нему целится. */

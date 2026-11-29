@@ -10,6 +10,7 @@ import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -124,7 +125,7 @@ public final class Pincers{
         Intel intel = brain.intel(squad.team);
         Unit lead = lead(squad);
         if(intel == null || lead == null) return;
-        RouteField field = brain.routes.ground(squad.team, squad.kind, squad.toughness).field();
+        RouteField field = brain.routes.ground(squad.team, squad.kind, squad.toughness, true).field();
         if(!fits(field) || lead.tileOn() == null) return;
 
         int start = lead.tileX() + lead.tileY() * field.width;
@@ -142,11 +143,11 @@ public final class Pincers{
         plans.add(plan);
         squad.pincerChecked = true;
         //заказываем сразу: расчёт маршрутов идёт в этом же тике, сразу после отрядов
-        request(plan, squad.toughness);
+        request(plan, squad.toughness, true);
     }
 
-    private Routes.Slot request(Plan plan, int toughness){
-        return brain.routes.flank(plan.team, plan.costType, toughness, plan.id, plan.band, plan.start);
+    private Routes.Slot request(Plan plan, int toughness, boolean breaker){
+        return brain.routes.flank(plan.team, plan.costType, toughness, breaker, plan.id, plan.band, plan.start);
     }
 
     /** Обход посчитан - решаем, делиться ли. */
@@ -164,7 +165,7 @@ public final class Pincers{
             abandon(plan, now);
             return;
         }
-        RouteField field = request(plan, squad.toughness).field();
+        RouteField field = request(plan, squad.toughness, true).field();
         if(!fits(field)){
             if(now - plan.since > PincerRules.planTicks) abandon(plan, now);
             return;
@@ -303,7 +304,7 @@ public final class Pincers{
         Squad squad = m.squad;
         if(squad == null || m.unit != unit || squad.role != Squad.Role.flank || !brain.uses(Tactic.pincers)) return null;
         Plan plan = activeFor(squad);
-        return plan == null || plan.costType != costType ? null : request(plan, toughness);
+        return plan == null || plan.costType != costType ? null : request(plan, toughness, Arms.breaker(unit));
     }
 
     /** Тот, кто ближе всех к середине: сама середина может оказаться в стене. */
@@ -312,7 +313,7 @@ public final class Pincers{
         float best = Float.MAX_VALUE;
         for(int i = 0; i < squad.members.size; i++){
             Member m = squad.members.get(i);
-            if(m.anchor() != null) continue;
+            if(m.anchor() != null || m.tease != null) continue;
             float distance = m.unit.dst2(squad.x, squad.y);
             if(distance < best){
                 best = distance;

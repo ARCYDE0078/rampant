@@ -42,6 +42,24 @@ public final class ThreatCost{
         return Math.round(mineTiles[toughness] * scale);
     }
 
+    /** Столько игра берёт за каждую единицу «прочности» постройки на клетке (здоровье / 40). */
+    private static final int gameWall = 5;
+    /** А мы - по классам живучести: гигант ломает стены быстрее мелочи. */
+    private static final float[] wallTiles = {0.6f, 0.4f, 0.2f};
+
+    /**
+     * Во сколько лишних тайлов пути обходится пролом клетки такой прочности: это время, пока её
+     * ломают. Игра берёт за стену столько, что пара стен выходит дороже дороги под огнём турелей.
+     */
+    public static int wallDelay(int health, int toughness){
+        return Math.round(health * wallTiles[toughness]);
+    }
+
+    /** Игровая цена клетки, в которой вместо игровой оценки стены - наша. */
+    public static int wallCost(int gameCost, int health, int toughness){
+        return gameCost - health * gameWall + wallDelay(health, toughness);
+    }
+
     /** Добавка к стоимости клетки (уже умноженная на scale). */
     public static int penalty(float dps, int toughness, float max){
         return Math.round(max * scale * share(dps, toughness));

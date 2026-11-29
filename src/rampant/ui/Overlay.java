@@ -35,6 +35,9 @@ public class Overlay{
         guardColor = Color.valueOf("ff5fb0");
 
     private final Brain brain;
+    /** Тепловая карта видимого куска; растёт по мере надобности. */
+    private float[] heat = new float[0];
+    private static final int shades = 12;
 
     public Overlay(Brain brain){
         this.brain = brain;
@@ -62,6 +65,11 @@ public class Overlay{
             return;
         }
 
+        if(mode == ground){
+            drawFire(intel);
+            return;
+        }
+
         IntelGrid grid = intel.grid;
         float half = IntelGrid.cellSize / 2f;
         float camX = Core.camera.position.x, camY = Core.camera.position.y;
@@ -72,7 +80,7 @@ public class Overlay{
         //значение, при котором клетка закрашивается в полную силу: шкала постоянная, чтобы цвета можно было сравнивать
         float full = mode == value ? 100f : mode == deaths ? 12f : 600f;
         float logFull = (float)Math.log1p(full);
-        Color color = mode == ground ? Color.scarlet : mode == air ? Color.sky
+        Color color = mode == air ? Color.sky
             : mode == mobile ? Color.orange : mode == value ? Color.gold : Color.violet;
 
         //нас вызывают в начале кадра, до пола и построек. Глубину обязательно вернуть: Draw.reset() этого
@@ -84,7 +92,6 @@ public class Overlay{
                 int i = cx + cy * grid.width;
                 float v;
                 switch(mode){
-                    case ground: v = grid.ground[i]; break;
                     case air: v = grid.air[i]; break;
                     case mobile: v = Math.max(grid.mobileGround[i], grid.mobileAir[i]); break;
                     case value: v = grid.value[i]; break;
@@ -97,7 +104,45 @@ public class Overlay{
             }
         }
 
-        if(mode == ground || mode == air) drawTurretMarks(intel, camX, camY, halfW, halfH);
+        if(mode == air) drawTurretMarks(intel, camX, camY, halfW, halfH);
+        Draw.reset();
+        Draw.z(previousZ);
+    }
+
+    /** Огонь по земле - по тайлам: ровно та карта, по которой прокладываются наземные дороги. */
+    private void drawFire(Intel intel){
+        float camX = Core.camera.position.x, camY = Core.camera.position.y;
+        float halfW = Core.camera.width / 2f + tilesize, halfH = Core.camera.height / 2f + tilesize;
+        int x0 = Math.max(0, (int)((camX - halfW) / tilesize)), x1 = Math.min(world.width() - 1, (int)((camX + halfW) / tilesize));
+        int y0 = Math.max(0, (int)((camY - halfH) / tilesize)), y1 = Math.min(world.height() - 1, (int)((camY + halfH) / tilesize));
+        int width = x1 - x0 + 1, height = y1 - y0 + 1;
+        if(width <= 0 || height <= 0) return;
+        if(heat.length < width * height) heat = new float[width * height];
+        intel.groundFire().raster(heat, x0, y0, width, height);
+
+        float logFull = (float)Math.log1p(600f);
+        float previousZ = Draw.z();
+        Draw.z(Layer.overlayUI - 1f);
+        for(int y = 0; y < height; y++){
+            //соседние тайлы одного оттенка рисуются одной полосой: иначе на дальнем зуме их десятки тысяч
+            int from = 0, shade = 0;
+            for(int x = 0; x <= width; x++){
+                int next = 0;
+                if(x < width){
+                    float v = heat[x + y * width];
+                    if(v > 0f) next = 1 + (int)(Mathf.clamp((float)Math.log1p(v) / logFull) * (shades - 1));
+                }
+                if(next == shade) continue;
+                if(shade > 0){
+                    Draw.color(Color.scarlet, 0.08f + 0.5f * shade / shades);
+                    Fill.rect((x0 + (from + x - 1) / 2f) * tilesize, (y0 + y) * tilesize, (x - from) * tilesize, tilesize);
+                }
+                from = x;
+                shade = next;
+            }
+        }
+
+        drawTurretMarks(intel, camX, camY, halfW, halfH);
         Draw.reset();
         Draw.z(previousZ);
     }
@@ -106,7 +151,7 @@ public class Overlay{
     private void drawRoutes(){
         //чтобы дороги от точек появления было видно и до первой волны
         if(brain.uses(Tactic.groundAvoid) && state.rules.waves){
-            brain.routes.ground(state.rules.waveTeam, Pathfinder.costGround, ThreatCost.light);
+            brain.routes.ground(state.rules.waveTeam, Pathfinder.costGround, ThreatCost.light, true);
         }
 
         float camX = Core.camera.position.x, camY = Core.camera.position.y;

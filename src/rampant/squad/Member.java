@@ -25,6 +25,12 @@ public final class Member{
     int rushDone;
     /** Задний ряд строя: в отряде хватает тех, кто бьёт ближе и пойдёт впереди. */
     boolean rearguard;
+    /** Сбит ли щит на лбу и ещё не набрал заряд, чтобы снова идти вперёд. */
+    boolean shieldDown;
+    /** Под какой турелью дразним, или null. */
+    @Nullable Teases.Post tease;
+    /** Кого прикрываем из осаждающих, пока юнит в эскорте: тогда он не в отряде. */
+    @Nullable Perimeter.Escort escort;
     /** Сколько уже прождал приманок и когда ждал в последний раз. Смена отряда терпения не прибавляет. */
     float baitWaited, baitAt = never;
     /** Смена передовой: к какому лекарю отходим, а у самого лекаря - ближайший из идущих к нему. */
@@ -65,6 +71,21 @@ public final class Member{
     /** Место ли ему в заднем ряду (по прошлому обходу отрядов). */
     public boolean rearguard(){
         return rearguard;
+    }
+
+    /** Щитоносец, чей щит сбит и ещё не набрал заряд. */
+    public boolean shieldDown(){
+        return shieldDown;
+    }
+
+    /** Под какую турель поставлен дразнить, или null. */
+    public @Nullable Teases.Post tease(){
+        return tease;
+    }
+
+    /** Прикрывает ли осаждающего: такому не до отрядов, налётов и охоты. */
+    public boolean escorting(){
+        return escort != null;
     }
 
     public int rushDone(){

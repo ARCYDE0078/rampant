@@ -22,6 +22,8 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 //Директора включает (и потом снова выключает) только набор «мозг»
                 Core.settings.put(Director.setMoods, false);
                 if(runs(only, "intel")) suite("слои разведки", () -> new IntelTests(rig).run(), rig);
+                if(runs(only, "fire")) suite("урон турелей", () -> new FireTests(rig).run(), rig);
+                if(runs(only, "walls")) suite("стены на дороге", () -> new WallTests(rig).run(), rig);
                 if(runs(only, "xp")) suite("опыт ИИ", () -> new ExperienceTests(rig).run(), rig);
                 if(runs(only, "perf")) suite("скорость", () -> new PerfTests(rig).run(), rig);
                 if(runs(only, "routes")) suite("маршруты", () -> new RoutingTests(rig).run(), rig);
@@ -39,6 +41,11 @@ public class RampantEngineTest extends mindustry.mod.Mod{
                 if(runs(only, "flight")) suite("полёт", () -> new FlightTests(rig).run(), rig);
                 if(runs(only, "transport")) suite("транспорт", () -> new TransportTests(rig).run(), rig);
                 if(runs(only, "airdrop")) suite("прицельный десант", () -> new AirdropTests(rig).run(), rig);
+                if(runs(only, "tease")) suite("дразнилки", () -> new TeaseTests(rig).run(), rig);
+                if(runs(only, "vanguard")) suite("щитоносцы", () -> new VanguardTests(rig).run(), rig);
+                if(runs(only, "midline")) suite("середина строя", () -> new MidlineTests(rig).run(), rig);
+                if(runs(only, "perimeter")) suite("осада с воздуха", () -> new PerimeterTests(rig).run(), rig);
+                if(runs(only, "cut")) suite("резка подвоза", () -> new CutTests(rig).run(), rig);
                 if(runs(only, "pincers")) suite("клещи", () -> new PincerTests(rig).run(), rig);
                 if(runs(only, "spread")) suite("рассредоточение", () -> new SpreadTests(rig).run(), rig);
                 if(runs(only, "raids")) suite("налёты", () -> new RaidTests(rig).run(), rig);

@@ -329,14 +329,19 @@ public class SquadTests{
         core();
         unlock(Tactic.rally);
         Seq<Unit> units = column(UnitTypes.dagger, 6, 61, 1, 35);
-        float start = units.get(0).x;
+        Unit first = units.get(0);
+        float lastX = first.x, lastY = first.y, walked = 0f;
         int held = 0;
         for(int t = 0; t < 400; t++){
             if(t % 60 == 0) keepLoaded(turrets);
             tick();
+            walked += first.dst(lastX, lastY);
+            lastX = first.x;
+            lastY = first.y;
             for(Unit unit : units) if(holding(unit)) held++;
         }
-        rig.ok("оказавшиеся под огнём не стоят", held == 0 && units.get(0).x < start - 80f, held, Mathf.round(units.get(0).x));
+        //мерить по пройденному пути: из огня дорога может выходить и вдоль края, а не прямо к ядру
+        rig.ok("оказавшиеся под огнём не стоят", held == 0 && walked > 150f, held, Mathf.round(walked));
     }
 
     private Building[] airChoke(){

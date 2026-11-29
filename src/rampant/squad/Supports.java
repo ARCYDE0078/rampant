@@ -53,7 +53,8 @@ public final class Supports{
                     m.anchor = null;
                     //за летающими по земле не угнаться; саппорты друг за другом не ходят. За приманкой
                     //клещей - тоже: она идёт шуметь, и саппорт ушёл бы за ней от основных сил
-                    if(on && !m.unit.type.flying && m.medic == null && squads.get(s).role != Squad.Role.decoy){
+                    if(on && !m.unit.type.flying && m.medic == null && m.tease == null
+                        && squads.get(s).role != Squad.Role.decoy){
                         candidates.add(m);
                     }
                 }
@@ -63,8 +64,8 @@ public final class Supports{
         for(int i = 0; i < supports.size; i++){
             Member m = supports.get(i);
             Unit anchor = m.anchor();
-            //опекаемый ушёл лечиться - саппорт остаётся со здоровыми
-            if(anchor != null && !mending(anchor)
+            //опекаемый ушёл лечиться или дразнить турель - саппорт остаётся со здоровыми
+            if(anchor != null && !away(anchor)
                 && anchor.within(m.unit, Anchoring.searchRadius * Anchoring.switchRatio)){
                 followers.increment(anchor.id);
             }else{
@@ -83,8 +84,10 @@ public final class Supports{
         }
     }
 
-    private static boolean mending(Unit unit){
-        return unit.controller() instanceof SquadMember owner && owner.member().medic != null;
+    /** Ушёл ли от отряда по своим делам. */
+    private static boolean away(Unit unit){
+        if(!(unit.controller() instanceof SquadMember owner)) return false;
+        return owner.member().medic != null || owner.member().tease != null;
     }
 
     private Unit choose(Unit support, Unit current){

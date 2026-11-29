@@ -80,7 +80,8 @@ final class SupportSteering{
         RouteField field = steering.field(unit, steering.toughness(ai, unit));
         Tile tile = unit.tileOn(), other = anchor.tileOn();
         if(field == null || tile == null || other == null) return false;
-        int mine = field.dist[tile.x + tile.y * field.width], theirs = field.dist[other.x + other.y * field.width];
+        int mine = field.stepsLeft(tile.x + tile.y * field.width),
+            theirs = field.stepsLeft(other.x + other.y * field.width);
         if(mine != FieldSolver.unreachable && (theirs == FieldSolver.unreachable || mine > theirs)){
             walking = true;
             ai.pathfind(Pathfinder.fieldCore, true, false);

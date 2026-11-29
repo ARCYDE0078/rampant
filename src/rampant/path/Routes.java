@@ -30,6 +30,8 @@ public class Routes{
      */
     public static final int exposureWeight = 4;
     private static final int maxStarts = 256;
+    /** С такой игровой цены клетка корабля - суша или своя стена. */
+    private static final int navalLand = 6000;
 
     /** Юнит, который ходит по нашим маршрутам: с его места тоже прокладывается дорога. */
     public interface Routed{
@@ -49,6 +51,8 @@ public class Routes{
         /** Тип проходимости игры (только для земли). */
         public final int costType;
         public final int toughness;
+        /** Для тех, кто сам ломает постройки: вражеские стены на этой дороге дешевле, чем у игры. */
+        private boolean breaker;
         /** К каким постройкам летим (только для воздуха). */
         public final BlockFlag goal;
 
@@ -59,7 +63,8 @@ public class Routes{
         private boolean submitted;
 
         //с какими данными считали в прошлый раз - чтобы не пересчитывать одно и то же
-        private int[] penalty, sources, sourceDist, goals, spots;
+        private int[] penalty, sources, sourceDist, goals, spots, relief;
+        private FireDiscs fire;
         private int tilesVersion = -1;
         private final IntSeq starts = new IntSeq();
         private TargetProbe probe;
@@ -75,6 +80,10 @@ public class Routes{
          * из него пропадают по мере разгрома.
          */
         private IntSeq targets;
+
+        public boolean breaker(){
+            return breaker;
+        }
 
         /** Дорога в обход главной - для клещей. */
         public boolean flank(){
@@ -181,10 +190,14 @@ public class Routes{
         now = nextCycle = 0f;
     }
 
-    public Slot ground(Team team, int costType, int toughness){
-        String key = "g" + team.id + ":" + costType + ":" + toughness;
+    /** @param breaker ломает ли постройки сам тот, кто пойдёт по дороге */
+    public Slot ground(Team team, int costType, int toughness, boolean breaker){
+        String key = "g" + team.id + ":" + costType + ":" + toughness + (breaker ? "b" : "");
         Slot slot = slots.get(key);
-        if(slot == null) slot = add(key, new Slot(team, false, costType, toughness, null));
+        if(slot == null){
+            slot = add(key, new Slot(team, false, costType, toughness, null));
+            slot.breaker = breaker;
+        }
         slot.lastUsed = now;
         return slot;
     }
@@ -201,11 +214,12 @@ public class Routes{
      * Наземная дорога в обход: как обычная, но с добавочной ценой по крупным клеткам. Метка разделяет
      * разные обходы - под одной меткой добавка не меняется.
      */
-    public Slot flank(Team team, int costType, int toughness, int tag, int[] extra, int from){
-        String key = "f" + team.id + ":" + costType + ":" + toughness + ":" + tag;
+    public Slot flank(Team team, int costType, int toughness, boolean breaker, int tag, int[] extra, int from){
+        String key = "f" + team.id + ":" + costType + ":" + toughness + (breaker ? "b" : "") + ":" + tag;
         Slot slot = slots.get(key);
         if(slot == null){
             slot = new Slot(team, false, costType, toughness, null);
+            slot.breaker = breaker;
             slot.extra = extra;
             slot.from = from;
             add(key, slot);
@@ -220,11 +234,16 @@ public class Routes{
      * @param tag разделяет разные налёты
      * @param from клетка, откуда оценивают дорогу: поля карты для земли, крупной сетки для воздуха
      */
-    public Slot raid(Team team, boolean air, int costType, int toughness, int tag, IntSeq targets, int from){
-        String key = "r" + team.id + ":" + (air ? "a" : String.valueOf(costType)) + ":" + toughness + ":" + tag;
+    public Slot raid(Team team, boolean air, int costType, int toughness, boolean breaker, int tag, IntSeq targets,
+        int from){
+        //в воздухе стен нет
+        if(air) breaker = false;
+        String key = "r" + team.id + ":" + (air ? "a" : String.valueOf(costType)) + ":" + toughness
+            + (breaker ? "b" : "") + ":" + tag;
         Slot slot = slots.get(key);
         if(slot == null){
             slot = new Slot(team, air, air ? 0 : costType, toughness, null);
+            slot.breaker = breaker;
             slot.targets = targets;
             slot.from = from;
             add(key, slot);
@@ -234,21 +253,44 @@ public class Routes{
     }
 
     /**
-     * Во что обходится наземная дорога без всяких добавок: стены и прочее по меркам игры плюс огонь.
-     * Так честно сравнивать главную дорогу и обход: их собственные цены посчитаны по-разному.
-     * Зовётся из игрового потока; клеток в дороге немного.
+     * Прочность вражеской постройки на клетке, которую можно проломить: за неё цена наша, а не игровая.
+     * 0 - такой на клетке нет, или этот способ ходьбы стен не считает.
+     *
+     * @param gameCost игровая цена клетки
+     */
+    private static int wallHealth(int costType, int teamId, int tile, int gameCost){
+        if(gameCost < 0) return 0;
+        if(costType == Pathfinder.costNaval){
+            if(gameCost >= navalLand) return 0;
+        }else if(costType != Pathfinder.costGround && costType != Pathfinder.costHover){
+            return 0;
+        }
+        int team = PathTile.team(tile);
+        return team != 0 && team != teamId ? PathTile.health(tile) : 0;
+    }
+
+    /**
+     * Во что обходится наземная дорога без всяких добавок: клетки по меркам игры (стены - как для
+     * пробивающего их) плюс огонь. Так честно сравнивать главную дорогу и обход: их собственные цены
+     * посчитаны по-разному. Зовётся из игрового потока; клеток в дороге немного.
      */
     public long plainCost(Intel intel, int costType, int toughness, int[] path, int count){
         Pathfinder.PathCost cost = Pathfinder.costTypes.get(costType);
-        IntelGrid grid = intel.grid;
+        FireDiscs fire = intel.groundFire();
         int width = world.width();
         long sum = 0;
         for(int i = 0; i < count; i++){
             int x = path[i] % width, y = path[i] / width;
-            int base = cost.getCost(intel.team.id, pathfinder.get(x, y));
+            int tile = pathfinder.get(x, y);
+            int base = cost.getCost(intel.team.id, tile);
             if(base < 0) continue;
-            sum += (long)base * ThreatCost.scale + ThreatCost.penalty(
-                grid.sample(grid.routeGround, x * tilesize, y * tilesize), toughness, ThreatCost.groundMax);
+            int under = ThreatCost.penalty(fire.at(x * tilesize, y * tilesize), toughness, ThreatCost.groundMax);
+            int wall = wallHealth(costType, intel.team.id, tile, base);
+            if(wall > 0){
+                base = ThreatCost.wallCost(base, wall, toughness);
+                under *= 1 + ThreatCost.wallDelay(wall, toughness);
+            }
+            sum += (long)base * ThreatCost.scale + under;
             if(mines != null && Mines.matters(costType) && mines.knows(intel.team, path[i])){
                 sum += ThreatCost.minePenalty(toughness);
             }
@@ -330,15 +372,28 @@ public class Routes{
     private void run(Seq<Task> tasks){
         long start = Time.nanos();
         try{
-            int[] base = null;
+            //черновики на все поля сразу: следующее переписывает их, только когда прежнее уже построено
+            int[] base = null, walls = null;
             for(int i = 0; i < tasks.size; i++){
                 Task task = tasks.get(i);
                 if(task.tiles != null){
                     int length = task.tiles.length;
                     if(base == null || base.length != length) base = new int[length];
-                    Pathfinder.PathCost cost = Pathfinder.costTypes.get(task.slot.costType);
-                    for(int t = 0; t < length; t++) base[t] = cost.getCost(task.teamId, task.tiles[t]);
+                    int costType = task.slot.costType, toughness = task.slot.toughness;
+                    Pathfinder.PathCost cost = Pathfinder.costTypes.get(costType);
+                    boolean breaks = task.slot.breaker;
+                    if(breaks && (walls == null || walls.length != length)) walls = new int[length];
+                    for(int t = 0; t < length; t++){
+                        int value = cost.getCost(task.teamId, task.tiles[t]);
+                        if(breaks){
+                            int wall = wallHealth(costType, task.teamId, task.tiles[t], value);
+                            walls[t] = wall > 0 ? ThreatCost.wallDelay(wall, toughness) : 0;
+                            if(wall > 0) value = ThreatCost.wallCost(value, wall, toughness);
+                        }
+                        base[t] = value;
+                    }
                     task.input.base = base;
+                    task.input.walls = breaks ? walls : null;
                 }
                 //каждое поле публикуется сразу, как готово: дешёвые воздушные идут первыми
                 task.slot.field = builder.build(task.input, task.previous);
@@ -438,10 +493,19 @@ public class Routes{
             if(slot.probe == null) slot.probe = new TargetProbe();
             sources = slot.probe.positions(slot.team, tmpTargets).toArray();
         }
-        int[] penalty = penalties(intel.grid.routeGround, slot.toughness, ThreatCost.groundMax);
+        //огонь турелей считается по каждому тайлу, а здесь, на крупной сетке, только то, что к нему добавляется
+        FireDiscs fire = intel.groundFire();
+        int[] penalty = new int[intel.grid.length];
+        int[] relief = null;
         //раньше поправки: пролом должен манить и туда, где перед ним многие полегли
         if(memory) MemoryRules.add(penalty, intel.grid.deaths, MemoryRules.groundMax);
-        if(penaltyHook != null) penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
+        if(penaltyHook != null){
+            penaltyHook.adjust(slot.team, penalty, intel.grid.width, intel.grid.height);
+            //та же поправка для огня по тайлам: смотрим, что она делает с целым
+            relief = new int[penalty.length];
+            Arrays.fill(relief, RouteBuilder.Input.whole);
+            penaltyHook.adjust(slot.team, relief, intel.grid.width, intel.grid.height);
+        }
         if(slot.extra != null && slot.extra.length == penalty.length){
             for(int i = 0; i < penalty.length; i++) penalty[i] += slot.extra[i];
         }
@@ -449,8 +513,11 @@ public class Routes{
         int[] spots = mines != null && Mines.matters(slot.costType) ? mines.spots(slot.team) : null;
 
         if(slot.submitted && slot.tilesVersion == tilesVersion && Arrays.equals(slot.penalty, penalty)
-            && Arrays.equals(slot.sources, sources) && Arrays.equals(slot.spots, spots)) return null;
+            && Arrays.equals(slot.sources, sources) && Arrays.equals(slot.spots, spots)
+            && Arrays.equals(slot.relief, relief) && fire.same(slot.fire)) return null;
         slot.submitted = true;
+        slot.fire = fire;
+        slot.relief = relief;
         slot.spots = spots;
         slot.tilesVersion = tilesVersion;
         slot.penalty = penalty;
@@ -460,10 +527,14 @@ public class Routes{
         in.width = width;
         in.height = height;
         //корабли по суше не ходят, но поле через неё строится - иначе от ядра на суше его не провести
-        in.passLimit = slot.costType == Pathfinder.costNaval ? 6000 : 0;
+        in.passLimit = slot.costType == Pathfinder.costNaval ? navalLand : 0;
         in.penalty = penalty;
         in.penaltyWidth = intel.grid.width;
         in.penaltyCell = IntelGrid.cellTiles;
+        in.fire = fire;
+        in.toughness = slot.toughness;
+        in.fireMax = ThreatCost.groundMax;
+        in.relief = relief;
         in.spots = spots;
         in.spotPenalty = ThreatCost.minePenalty(slot.toughness);
         in.sources = sources;

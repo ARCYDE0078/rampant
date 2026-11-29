@@ -17,6 +17,7 @@ import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
 import rampant.squad.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -308,7 +309,8 @@ public final class TransportSteering{
     private @Nullable RouteField landField(Unit unit){
         int costType = unit.type.flowfieldPathType;
         if(costType == Pathfinder.costNone) return null;
-        return fitting(brain.routes.ground(unit.team, costType, ThreatCost.toughness(unit.type.health)).field());
+        return fitting(brain.routes.ground(unit.team, costType, ThreatCost.toughness(unit.type.health),
+            Arms.breaker(unit)).field());
     }
 
     /** Поле, если оно посчитано для нынешней карты. */
@@ -596,7 +598,8 @@ public final class TransportSteering{
         if(airdrop == null || !armed(rider)) return landField(rider);
         int costType = rider.type.flowfieldPathType;
         if(costType == Pathfinder.costNone) return null;
-        return fitting(brain.airdrops.groundSlot(airdrop, costType, ThreatCost.toughness(rider.type.health)).field());
+        return fitting(brain.airdrops.groundSlot(airdrop, costType, ThreatCost.toughness(rider.type.health),
+            Arms.breaker(rider)).field());
     }
 
     /** @param withRoad требовать, чтобы с клетки пассажир мог дойти до цели */

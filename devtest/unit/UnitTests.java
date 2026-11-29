@@ -32,6 +32,12 @@ public class UnitTests{
         AirdropUnitTests.run();
         GuardUnitTests.run();
         HopUnitTests.run();
+        FireUnitTests.run();
+        TeaseUnitTests.run();
+        VanguardUnitTests.run();
+        PerimeterUnitTests.run();
+        CutUnitTests.run();
+        MidlineUnitTests.run();
         BrainUnitTests.run();
         System.out.println("ИТОГ: " + passed + " прошло, " + failed + " упало");
         if(failed > 0) System.exit(1);

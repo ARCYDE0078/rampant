@@ -1,5 +1,7 @@
 package rampant.path;
 
+import rampant.intel.*;
+
 import java.util.Arrays;
 
 /**
@@ -20,6 +22,9 @@ public final class RouteBuilder{
 
     private final FieldSolver solver = new FieldSolver();
     private int[] cost = new int[0], pathBuffer = new int[0];
+    /** Последняя посчитанная тепловая карта: поля одной команды пересчитываются подряд и берут одну и ту же. */
+    private float[] heat = new float[0];
+    private FireDiscs heatOf;
 
     /** Всё, что нужно для постройки одного поля. */
     public static final class Input{
@@ -33,6 +38,19 @@ public final class RouteBuilder{
         public int penaltyWidth;
         /** Сколько клеток поля приходится на одну клетку штрафа по каждой оси. */
         public int penaltyCell = 1;
+        /** Огонь турелей по отдельным тайлам, добавляется к penalty; null - такого нет. */
+        public FireDiscs fire;
+        /** Для огня по тайлам: класс живучести и потолок штрафа. */
+        public int toughness;
+        public float fireMax;
+        /** Какая доля огня по тайлам остаётся (из {@link #whole}), по крупным клеткам penalty; null - вся. */
+        public int[] relief;
+        public static final int whole = 1024;
+        /**
+         * На сколько тайлов пути задерживает пролом, по клеткам поля: всё это время юнит стоит под тем же
+         * огнём; null - стены не в счёт.
+         */
+        public int[] walls;
         /** Отдельные гиблые клетки (разведанные мины) и добавка за каждую; null - таких нет. */
         public int[] spots;
         public int spotPenalty;
@@ -61,6 +79,7 @@ public final class RouteBuilder{
         boolean[] pass = in.base == null ? null : new boolean[length];
         //заводится, только если такие клетки на карте есть
         boolean[] hazard = null;
+        float[] fire = in.fire == null || in.fire.count() == 0 ? null : heat(in.fire, width, height);
 
         for(int y = 0; y < height; y++){
             int row = y * width;
@@ -80,7 +99,13 @@ public final class RouteBuilder{
                     hazard[i] = true;
                 }
 
-                int value = base * ThreatCost.scale + in.penalty[penaltyRow + x / in.penaltyCell];
+                int coarse = penaltyRow + x / in.penaltyCell;
+                int value = base * ThreatCost.scale + in.penalty[coarse];
+                if(fire != null && fire[i] > 0f){
+                    int extra = ThreatCost.penalty(fire[i], in.toughness, in.fireMax);
+                    if(in.relief != null) extra = extra * in.relief[coarse] / Input.whole;
+                    value += in.walls == null ? extra : extra * (1 + in.walls[i]);
+                }
                 if(keep != null && keep[i]) value = Math.max(1, value * commitNumerator / commitDenominator);
                 cost[i] = value;
             }
@@ -100,7 +125,9 @@ public final class RouteBuilder{
 
         int[] dist = new int[length];
         int[] owner = in.wantOwner ? new int[length] : null;
-        solver.solve(width, height, cost, in.sources, in.sourceCount, in.sourceDist, in.diagonal, dist, owner);
+        //по земле нужно ещё и расстояние без огня: по нему сравнивают, кто впереди
+        char[] steps = in.base == null ? null : new char[length];
+        solver.solve(width, height, cost, in.sources, in.sourceCount, in.sourceDist, in.diagonal, dist, owner, steps);
 
         boolean[] walked = new boolean[length], corridor = new boolean[length];
         int[][] paths = new int[maxPaths][];
@@ -113,6 +140,16 @@ public final class RouteBuilder{
         }
 
         int[] goals = in.goals == null ? null : Arrays.copyOf(in.goals, in.sourceCount);
-        return new RouteField(width, height, dist, pass, hazard, owner, goals, corridor, Arrays.copyOf(paths, pathCount));
+        return new RouteField(width, height, dist, steps, pass, hazard, owner, goals, corridor,
+            Arrays.copyOf(paths, pathCount));
+    }
+
+    private float[] heat(FireDiscs discs, int width, int height){
+        if(heatOf != discs || heat.length != width * height){
+            if(heat.length != width * height) heat = new float[width * height];
+            discs.raster(heat, 0, 0, width, height);
+            heatOf = discs;
+        }
+        return heat;
     }
 }

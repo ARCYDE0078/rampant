@@ -39,12 +39,18 @@ final class Dodge{
      * @return true - в этот ход юнит уходит из-под снаряда или пережидает его
      */
     boolean step(Brain brain, Unit unit, boolean hops){
+        return step(brain, unit, hops, null);
+    }
+
+    /** @param plan куда юнит собрался в этот ход (в долях скорости), если не тем же ходом, что раньше; или null */
+    boolean step(Brain brain, Unit unit, boolean hops, @Nullable Vec2 plan){
         float speed = unit.speed();
         if(!(speed > 0.01f)) return false;
+        if(plan != null) course.set(plan);
         Shells.Shell shell = !fed && brain.uses(Tactic.dodge) && !unit.isFlying()
             ? threat(brain.shells, unit, speed, hops) : null;
         if(shell == null || besideDeep(unit)){
-            course.set(unit.vel).scl(1f / speed).limit(1f);
+            if(plan == null) course.set(unit.vel).scl(1f / speed).limit(1f);
             calm();
             return false;
         }

@@ -16,6 +16,7 @@ import rampant.intel.*;
 import rampant.logic.*;
 import rampant.path.*;
 import rampant.squad.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -24,17 +25,29 @@ import static mindustry.Vars.*;
  * огнём и отступает вместе с ним. Саппорт держится за спиной у крепкого союзника, а дальнобойный
  * расстреливает турели, оставаясь вне их досягаемости. Умеющий взлетать перелетает оборону и
  * подскакивает от огня, не достающего летящих. Когда бьют по своей базе неподалёку, ближние отряды
- * ненадолго идут отбиваться.
+ * ненадолго идут отбиваться. Самые вёрткие дразнят тяжёлые турели, уворачиваясь от их выстрелов.
+ * Навесная артиллерия, не достающая турели издалека, ломает то, по чему им подвозят.
  */
 public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private final Brain brain;
     private final GroundSteering steering;
     private final SupportSteering support;
     private final KiteSteering kite;
+    private final CutSteering cutter;
+    /** Ломал ли на последнем ходу подвоз; живёт до следующего хода, как и kiting. */
+    private boolean cutting;
     private final FlightSteering flight;
     private final HopSteering hop = new HopSteering();
     private final RotationSteering mend = new RotationSteering();
     private final GuardSteering defence = new GuardSteering();
+    private final TeaseSteering tease = new TeaseSteering();
+    private final VanguardSteering rear = new VanguardSteering();
+    /** Уходил ли на последнем ходу со сбитым щитом за спины своих (или стоял там). */
+    private boolean sheltering;
+    /** Под какую турель ставит отряд на этом ходу, или null. */
+    private @Nullable Teases.Post post;
+    /** Дразнил ли на последнем ходу турель (или шёл к ней за этим). */
+    private boolean teasing;
     /** Шёл ли на последнем ходу защищать свою базу. */
     private boolean defending;
     private final Member member = new Member(this);
@@ -62,6 +75,11 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     private float noShot;
 
     private static final float breachTicks = 20f;
+    /** Сколько после последнего урона по преграде считать, что её всё ещё ломают. */
+    private static final float wearTicks = 240f;
+    /** Преграда на дороге, за здоровьем которой следим, и сколько ещё верить, что её ломают. */
+    private @Nullable Building worn;
+    private float wornHealth, wearing;
     /** Столько терпит, не стреляя по другим стенам, пока подбирается к общей цели. */
     private static final float patienceTicks = 240f;
     /** С какого расстояния перед общей целью удобно по ней бить, не задевая соседние. */
@@ -84,6 +102,7 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         steering = new GroundSteering(brain);
         support = new SupportSteering(steering);
         kite = new KiteSteering(brain);
+        cutter = new CutSteering(brain);
         flight = new FlightSteering(brain, steering);
     }
 
@@ -103,12 +122,18 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
 
     /** Всё, кроме высоты в подскоке. */
     private void drive(){
-        dodging = dodge.step(brain, unit, hop.ready(brain, unit));
+        post = watch.fallingBack() ? null : brain.squads.teases.post(this, unit);
+        //за выстрелами по себе следит и тот, кто сейчас занят артиллерией: ей нужно знать, куда он собрался
+        Vec2 course = null;
+        if(post != null) course = tease.plan(unit, post);
+        else tease.drop();
+        dodging = dodge.step(brain, unit, hop.ready(brain, unit), course);
         if(dodging){
             //боевые решения остаются прежними: орудия бьют туда же, просто с другого места
             steering.clear();
             flight.clear();
             following = fleeing = flightRouting = going = awaiting = sliding = mending = attending = defending = false;
+            teasing = sheltering = false;
             faceTarget();
             watch.update(Time.delta, unit.x, unit.y, false);
             return;
@@ -116,14 +141,17 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         steering.clear();
         flight.clear();
         following = fleeing = kiting = flightRouting = going = awaiting = assaulting = sliding = mending = attending = false;
-        defending = false;
+        defending = teasing = sheltering = cutting = false;
         Building previous = prey;
         prey = null;
         act(previous);
         //занят другим - выбранная турель забыта, и оружие снова наводится как обычно
         if(!kiting) kite.drop();
+        if(!cutting) cutter.drop();
         //стоящий у пролома и бьющий по нему не застрял
         if(steering.routing && !steering.holding && !(assaulting && wallClear && !sliding)) going = true;
+        //стоящий за преградой, которую на глазах разносят, тоже не застрял
+        if(wearing()) going = false;
         watch.update(Time.delta, unit.x, unit.y, going);
     }
 
@@ -153,6 +181,10 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
                 return;
             }
             if(!raiding && rotate()) return;
+            if(!raiding && tease()) return;
+            //щитоносец со сбитым щитом первым делом убирается из первого ряда, даже из налёта
+            Unit screen = mission == null ? screen() : null;
+            if(screen != null && shelter(screen)) return;
             //опекающий уже примерялся к турелям - рядом с опекаемым
             boolean leashed = false;
             if(brain.uses(Tactic.support)){
@@ -186,7 +218,10 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             }
             if(raiding && raid(previous, mission)) return;
             if(!raiding && !leashed && guard()) return;
-            if(!raiding && !leashed && snipe(null)) return;
+            if(!raiding && !leashed && screen == null && cut()) return;
+            //щитоносцу в строю расстреливать издалека некогда: целый щит нужен впереди, а сбитому там не место
+            if(!raiding && !leashed && screen == null && !brain.squads.vanguard.leads(this, unit)
+                && snipe(null)) return;
             if(!raiding && brain.uses(Tactic.novaFlight) && FlightSteering.able(unit)
                 && !brain.squads.charging(this, unit) && flight.step(this, unit)){
                 steering.clear();
@@ -202,6 +237,9 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         }
         assault();
         super.updateMovement();
+        //и смотрим на преграду, не дожидаясь, пока игра сама перевыберет цель
+        Building way = clearing();
+        if(way != null && !(target instanceof Unit) && unit.within(way, unit.range())) target = way;
     }
 
     /** Смена передовой: раненым - за спину лекаря, лекарю - дождаться раненого. @return false - ни то ни другое */
@@ -218,6 +256,32 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         }
         going = mend.walking;
         flight.settle(this, unit, !mend.walking);
+        return true;
+    }
+
+    /** Дразнить турель. @return false - не назначен или до своего места пока идти обычной дорогой */
+    private boolean tease(){
+        if(post == null || !tease.step(this, unit, post)) return false;
+        teasing = true;
+        going = tease.walking;
+        flight.settle(this, unit, !tease.walking);
+        return true;
+    }
+
+    /** За чью спину встать щитоносцу со сбитым щитом, или null. */
+    private @Nullable Unit screen(){
+        if(!brain.squads.vanguard.exposed(this, unit)) return null;
+        RouteField field = steering.field(unit, steering.toughness(this, unit));
+        return field == null ? null : brain.squads.vanguard.cover(this, unit, field);
+    }
+
+    /** Уйти за спину cover. @return false - уже отстал от своих, пусть догоняет обычной дорогой */
+    private boolean shelter(Unit cover){
+        RouteField field = steering.field(unit, steering.toughness(this, unit));
+        if(field == null || !rear.step(this, unit, cover, field)) return false;
+        sheltering = true;
+        going = rear.walking;
+        flight.settle(this, unit, !rear.walking);
         return true;
     }
 
@@ -251,6 +315,48 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         noShot = canHit ? 0f : noShot + Time.delta;
         //упёрся, а до общей цели не достать - заходит к ней с лицевой стороны
         sliding = breach.atWall && !canHit;
+    }
+
+    /** Убывает ли здоровье преграды на дороге. Долго не убывает - значит, её не взять. */
+    private boolean wearing(){
+        Building way = steering.obstacle;
+        if(way != worn){
+            worn = way;
+            wearing = 0f;
+        }else if(way != null){
+            wearing = way.health < wornHealth - 0.001f ? wearTicks : wearing - Time.delta;
+        }
+        if(way != null) wornHealth = way.health;
+        return wearing > 0f;
+    }
+
+    /**
+     * Постройка на своей дороге, которую пора расстреливать: без этого дорога, проложенная сквозь стену,
+     * упиралась бы в неё, а орудия били бы по турели за ней. null - такой нет.
+     */
+    private @Nullable Building clearing(){
+        Building way = steering.obstacle;
+        if(kiting || way == null || !way.isValid() || way.team == unit.team || unit.isFlying()
+            || !Arms.breaker(unit)) return null;
+        if(!assaulting) return way;
+        //общую цель пролома, по которой уже можно бить, не подменяем
+        if(wallClear && noShot <= 0f) return null;
+        //пока терпим, до общей цели не достав, другие стены не трогаем: иначе урон расползся бы по всей линии
+        return noShot < patienceTicks && way.block.group == BlockGroup.walls ? null : way;
+    }
+
+    /** По преграде бьёт всё, что до неё достаёт; юниты рядом по-прежнему важнее. */
+    private void shootObstacle(Building way){
+        if(!shouldFire() || !shouldShoot()) return;
+        float rotation = unit.rotation - 90f;
+        for(WeaponMount mount : unit.mounts){
+            Weapon weapon = mount.weapon;
+            if(!Arms.breaks(weapon) || (mount.shoot && mount.target instanceof Unit)) continue;
+            float x = unit.x + Angles.trnsx(rotation, weapon.x, weapon.y),
+                y = unit.y + Angles.trnsy(rotation, weapon.x, weapon.y);
+            if(!way.within(x, y, weapon.range() + way.block.size * tilesize / 2f)) continue;
+            force(mount, way);
+        }
     }
 
     /** Стена, на которую пока незачем тратить огонь: идём ломать другую. */
@@ -323,6 +429,19 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         return true;
     }
 
+    /** Ломать то, по чему турелям подвозят. @return false - не умеет, ломать нечего или пока незачем */
+    private boolean cut(){
+        if(!brain.uses(Tactic.cutSupply) || brain.squads.charging(this, unit) || !CutSteering.eligible(unit)
+            || !cutter.step(this, unit, target)) return false;
+        cutting = true;
+        going = cutter.walking;
+        Building feeder = cutter.aim(unit);
+        //наводка на подвоз заменила бы общую цель, а с ней и выбранного игрой врага
+        if(feeder != null && !cutter.engaged) aimAt(feeder);
+        flight.settle(this, unit, !cutter.walking);
+        return true;
+    }
+
     @Override
     public void updateWeapons(){
         super.updateWeapons();
@@ -331,8 +450,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             ForceProjector.ForceBuild dome = kite.dome(unit);
             if(dome != null) shootDome(dome);
             else shootBursts();
-        }else if(assaulting){
-            shootWall();
+        }else if(cutting){
+            //игра конвейер под ногами у ближней постройки сама не выберет
+            Building feeder = cutter.aim(unit);
+            if(feeder != null) shootObstacle(feeder);
+        }else{
+            if(assaulting) shootWall();
+            Building way = clearing();
+            if(way != null) shootObstacle(way);
         }
         volley();
     }
@@ -441,6 +566,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
             return chosen;
         }
         Teamc found = super.findTarget(x, y, range, air, ground);
+        //участок подвоза важнее прочих построек, но не юнитов
+        Building feeder = ground && cutting && !(found instanceof Unit) ? cutter.aim(unit) : null;
+        if(feeder != null && Mathf.within(x, y, feeder.x, feeder.y, range + feeder.block.size * tilesize / 2f)){
+            return feeder;
+        }
+        //преграда на дороге - сразу после юнитов: на неё надо ещё и повернуться неповоротным орудиям
+        Building way = ground && !(found instanceof Unit) ? clearing() : null;
+        if(way != null && Mathf.within(x, y, way.x, way.y, range + way.block.size * tilesize / 2f)) return way;
         //вместо ближайшей к себе постройки - общая цель пролома; вражеские юниты важнее
         Building wall = ground && assaulting && wallClear ? breach.target : null;
         if(!(found instanceof Unit) && wall != null && wall.isValid()
@@ -480,9 +613,14 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
     @Override
     public boolean boardable(){
         //налётчика унесли бы к ядру, а высаженного - обратно
-        return !fleeing && !following && !kiting && !mending && !attending && !flightRouting && !flight.up()
-            && !defending
+        return !fleeing && !following && !kiting && !cutting && !mending && !attending && !flightRouting && !flight.up()
+            && !defending && !teasing && !sheltering
             && ride.mission(brain) == null && !brain.squads.raids.raiding(this, unit);
+    }
+
+    /** Уходил ли на последнем ходу со сбитым щитом за спины своих или стоял там. */
+    public boolean sheltering(){
+        return sheltering;
     }
 
     @Override
@@ -505,6 +643,26 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         //взлетевшему за спину лекаря не уйти: полётом правит своя тактика
         return !watch.fallingBack() && (!unit.isFlying() || hop.active) && !flight.up()
             && unit.type.flowfieldPathType != Pathfinder.costNone;
+    }
+
+    @Override
+    public boolean canTease(){
+        return !watch.fallingBack() && !unit.isFlying() && !flight.up() && ride.mission(brain) == null;
+    }
+
+    @Override
+    public boolean aside(){
+        return kiting || cutting;
+    }
+
+    /** Дразнил ли на последнем ходу турель или шёл к ней за этим. */
+    public boolean teasing(){
+        return teasing;
+    }
+
+    /** Сколько раз разворачивался из-за выстрелов и ракет по себе. */
+    public int teaseTurns(){
+        return tease.turns;
     }
 
     @Override
@@ -579,9 +737,24 @@ public class RampantGroundAI extends GroundAI implements SquadMember, Rider{
         return kiting;
     }
 
+    /** Преграда на своей дороге, которую сейчас расстреливаем, или null. */
+    public @Nullable Building obstacle(){
+        return clearing();
+    }
+
     /** Эта турель (или щитовой проектор), или null. */
     public @Nullable Building kiteTarget(){
         return kiting ? kite.aim(unit) : null;
+    }
+
+    /** Ломал ли на последнем ходу подвоз или шёл к этому участку. */
+    public boolean cutting(){
+        return cutting;
+    }
+
+    /** Участок подвоза, который сейчас ломаем, или null. */
+    public @Nullable Building cutTarget(){
+        return cutting ? cutter.aim(unit) : null;
     }
 
     public boolean dodging(){

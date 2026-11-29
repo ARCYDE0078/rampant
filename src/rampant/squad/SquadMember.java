@@ -26,6 +26,21 @@ public interface SquadMember extends UnitController, Routes.Routed{
         return false;
     }
 
+    /** Можно ли послать дразнить турель: только пешего, не занятого перелётом, перевозкой или застреванием. */
+    default boolean canTease(){
+        return false;
+    }
+
+    /** Можно ли приставить прикрывать осаждающих: только летуна, не занятого перевозкой. */
+    default boolean canEscort(){
+        return false;
+    }
+
+    /** Отошёл ли прямо сейчас по своему делу: строй на такого не равняется. */
+    default boolean aside(){
+        return false;
+    }
+
     /** Пойдёт ли защищать свою базу, когда позовут: смертники и перевозчики заняты своим. */
     default boolean canGuard(){
         return false;

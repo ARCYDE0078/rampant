@@ -8,6 +8,8 @@ public final class RouteField{
     public final int width, height;
     /** Стоимость дороги до ближайшей цели; {@link FieldSolver#unreachable} - дороги нет. */
     public final int[] dist;
+    /** Сколько шагов до цели по той же дороге (только для земли, иначе null); см. {@link #stepsLeft}. */
+    private final char[] steps;
     /** Куда юнит может встать; null - везде (воздух). */
     public final boolean[] pass;
     /** Куда встать можно, но не стоит (глубокая вода для наземных); null - таких клеток нет. */
@@ -21,16 +23,28 @@ public final class RouteField{
     /** Сами дороги от стартовых клеток - для показа на экране. */
     public final int[][] paths;
 
-    RouteField(int width, int height, int[] dist, boolean[] pass, boolean[] hazard, int[] owner, int[] goals, boolean[] corridor, int[][] paths){
+    RouteField(int width, int height, int[] dist, char[] steps, boolean[] pass, boolean[] hazard, int[] owner, int[] goals, boolean[] corridor, int[][] paths){
         this.width = width;
         this.height = height;
         this.dist = dist;
+        this.steps = steps;
         this.pass = pass;
         this.hazard = hazard;
         this.owner = owner;
         this.goals = goals;
         this.corridor = corridor;
         this.paths = paths;
+    }
+
+    /**
+     * Сколько клеток осталось идти из этой клетки её дорогой. В отличие от {@link #dist}, штрафы за огонь
+     * тут ничего не растягивают - так сравнивают, кто из двоих дальше продвинулся.
+     *
+     * @return {@link FieldSolver#unreachable} - дороги нет; в воздухе - цена дороги
+     */
+    public int stepsLeft(int node){
+        if(dist[node] == FieldSolver.unreachable) return FieldSolver.unreachable;
+        return steps == null ? dist[node] : steps[node];
     }
 
     /** Следующая клетка по дороге; см. {@link FieldSolver#next}. */

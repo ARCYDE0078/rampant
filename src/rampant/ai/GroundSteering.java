@@ -13,6 +13,7 @@ import rampant.*;
 import rampant.logic.*;
 import rampant.path.*;
 import rampant.squad.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -23,9 +24,11 @@ import static mindustry.Vars.*;
  */
 final class GroundSteering{
     /** Насколько пролом может быть «позади» по стоимости дороги, чтобы к нему всё ещё свернуть. */
-    private static final int rushDetour = 120;
+    private static final int rushDetour = 15;
     /** Насколько клеток вперёд постройка на дороге считается загородившей её. */
     private static final int blockLookAhead = 2;
+    /** А насколько вперёд её уже пора расстреливать: так помогают и стоящие в очереди за передними. */
+    private static final int clearLookAhead = 5;
     private static final Vec2 move = new Vec2();
 
     private final Brain brain;
@@ -36,6 +39,8 @@ final class GroundSteering{
     boolean trailing;
     /** Стоял ли на последнем ходу у края тяжёлой турели, пропуская вперёд приманки. */
     boolean baiting;
+    /** Вражеская постройка на ближайших клетках дороги по итогам последнего хода, или null. */
+    @Nullable Building obstacle;
     /** Последнее поле, по которому уже ходили: выручает, пока для нового ещё идёт расчёт. */
     private @Nullable Routes.Slot ready;
 
@@ -46,6 +51,7 @@ final class GroundSteering{
     void clear(){
         slot = null;
         routing = holding = rushing = trailing = baiting = false;
+        obstacle = null;
     }
 
     /**
@@ -54,18 +60,19 @@ final class GroundSteering{
      */
     @Nullable RouteField field(Unit unit, int toughness){
         int costType = unit.type.flowfieldPathType;
+        boolean breaker = Arms.breaker(unit);
         //основные силы клещей идут не общей дорогой, а своей, в обход; налётчики и высаженные
         //десантом - к своим целям
         slot = null;
         if(unit.controller() instanceof Rider rider){
             Airdrop mission = rider.ride().mission(brain);
-            if(mission != null) slot = brain.airdrops.groundSlot(mission, costType, toughness);
+            if(mission != null) slot = brain.airdrops.groundSlot(mission, costType, toughness, breaker);
         }
         if(slot == null && unit.controller() instanceof SquadMember member){
             slot = brain.squads.pincers.slot(member, unit, costType, toughness);
             if(slot == null) slot = brain.squads.raids.slot(member, unit, costType, toughness);
         }
-        if(slot == null) slot = brain.routes.ground(unit.team, costType, toughness);
+        if(slot == null) slot = brain.routes.ground(unit.team, costType, toughness, breaker);
         RouteField field = slot.field();
         if(field != null){
             ready = slot;
@@ -107,12 +114,13 @@ final class GroundSteering{
         //отсюда по нашему полю до цели не дойти (юнит на непроходимой клетке, отрезанный остров)
         if(next < 0) return false;
         routing = true;
+        obstacle = ahead(unit, field, tile, clearLookAhead);
 
         float pace = 1f;
         if(member != null){
             boolean rally = brain.uses(Tactic.rally), form = brain.uses(Tactic.spread);
             boolean safeHere = true, front = false;
-            if(rally || form){
+            if(rally || form || brain.uses(Tactic.midline)){
                 safeHere = !brain.squads.dangerousAt(unit.team, false, toughness, unit.x, unit.y);
                 front = firingAhead(unit, field, tile, toughness);
             }
@@ -130,10 +138,13 @@ final class GroundSteering{
                 return true;
             }
             //строй нужен только у огня: на пустой дороге он лишь задерживал бы
-            if(form && (front || !safeHere)){
-                pace = brain.squads.formationPace(member, unit, field, tile.x, tile.y);
-                trailing = pace < 1f;
-            }
+            if(form && (front || !safeHere)) pace = brain.squads.formationPace(member, unit, field, tile.x, tile.y);
+            //щитоносцы идут впереди всю дорогу, а не только у огня
+            pace = Math.min(pace, brain.squads.vanguard.pace(member, unit, field, tile.x, tile.y));
+            //а сбивающий снаряды и бьющий издалека - в середине
+            pace = Math.min(pace,
+                brain.squads.midline.pace(member, unit, field, tile.x, tile.y, safeHere, front));
+            trailing = pace < 1f;
         }
 
         Tile target = world.tiles.geti(next);
@@ -152,15 +163,20 @@ final class GroundSteering{
     @Nullable Building blocker(AIController ai, Unit unit){
         RouteField field = field(unit, toughness(ai, unit));
         Tile tile = unit.tileOn();
-        if(field == null || tile == null) return null;
+        return field == null || tile == null ? null : ahead(unit, field, tile, blockLookAhead);
+    }
+
+    private static @Nullable Building ahead(Unit unit, RouteField field, Tile tile, int steps){
         int width = field.width;
         int node = tile.x + tile.y * width;
-        for(int i = 0; i < blockLookAhead; i++){
+        for(int i = 0; i < steps; i++){
             int next = field.next(node % width, node / width);
             if(next < 0 || next == node) break;
             node = next;
             Tile ahead = world.tiles.geti(node);
-            if(ahead.build != null && ahead.build.team != unit.team && ahead.solid()) return ahead.build;
+            //шагающие на лапах перешагивают постройки: им такая не преграда
+            if(ahead.build != null && ahead.build.team != unit.team && ahead.solid()
+                && !unit.canPass(ahead.x, ahead.y)) return ahead.build;
         }
         return null;
     }
@@ -187,7 +203,7 @@ final class GroundSteering{
         if(x < 0 || y < 0 || x >= field.width || y >= field.height) return false;
 
         //назад по дороге к ядру не бежим: пролом где-то сбоку на окраине того не стоит
-        int there = field.dist[x + y * field.width], here = field.dist[tile.x + tile.y * field.width];
+        int there = field.stepsLeft(x + y * field.width), here = field.stepsLeft(tile.x + tile.y * field.width);
         if(there == FieldSolver.unreachable || here == FieldSolver.unreachable || there - here > rushDetour) return false;
         if(!DirectPath.clear(brain.mines, unit, spot.x(), spot.y())) return false;
 

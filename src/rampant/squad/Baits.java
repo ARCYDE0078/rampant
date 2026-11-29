@@ -97,7 +97,7 @@ public final class Baits{
         if(posts.isEmpty() || !brain.uses(Tactic.bait)) return false;
         Squad squad = m.squad;
         //приманке положено лезть вперёд, налётчику - не отвлекаться, саппорт ходит за опекаемым
-        if(squad == null || m.unit != unit || m.anchor() != null
+        if(squad == null || m.unit != unit || m.anchor() != null || m.tease != null
             || squad.role == Squad.Role.decoy || squad.role == Squad.Role.raid
             || (squad.state != Squad.State.march && squad.state != Squad.State.assault)) return false;
 

@@ -5,6 +5,7 @@ import mindustry.entities.units.*;
 import mindustry.gen.*;
 import rampant.*;
 import rampant.logic.*;
+import rampant.squad.*;
 
 /**
  * Подменяет юнитам ИИ-команд обычные контроллеры на свои - и только их: приказы игрока и ИИ-стратега,
@@ -19,7 +20,7 @@ public final class Takeover{
 
     public static void sweep(Brain brain){
         boolean ground = brain.uses(Tactic.groundAvoid), air = brain.uses(Tactic.airAvoid);
-        boolean carry = brain.uses(Tactic.transport);
+        boolean carry = brain.uses(Tactic.transport), siege = brain.uses(Tactic.perimeter);
         if(!ground && !air) return;
 
         var units = Groups.unit;
@@ -42,7 +43,9 @@ public final class Takeover{
                 unit.controller(new RampantFlyingAI(brain));
             }else if(carrier && type == DefenderAI.class){
                 unit.controller(new RampantDefenderAI(brain));
-            }else if(carrier && type == FlyingFollowAI.class){
+            }else if(type == FlyingFollowAI.class
+                && (carrier || (siege && unit.type.flying && PerimeterRules.standoff(Perimeter.reach(unit.type))))){
+                //дальнобойной поддержке есть что осаждать, даже пока перевозки закрыты
                 unit.controller(new RampantFollowAI(brain));
             }
         }

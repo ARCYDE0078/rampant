@@ -118,7 +118,7 @@ public class Hud{
 
     private void appendSquads(){
         int gathering = 0, attacking = 0, retreating = 0, charging = 0, escorting = 0, kiting = 0, flying = 0, waiting = 0;
-        int mending = 0;
+        int mending = 0, bearers = 0, stripped = 0, cutting = 0, middle = 0;
         for(Squad squad : brain.squads.list()){
             if(squad.state() == Squad.State.gather) gathering++;
             else if(squad.state() == Squad.State.assault) attacking++;
@@ -128,10 +128,16 @@ public class Hud{
             for(Member member : squad.members()){
                 Unit unit = member.unit();
                 if(member.medic() != null) mending++;
+                if(Vanguard.shield(unit) != null){
+                    bearers++;
+                    if(member.shieldDown()) stripped++;
+                }
                 if(unit.controller() instanceof RampantGroundAI ai){
+                    if(brain.squads.midline.holds(ai, unit)) middle++;
                     if(ai.kiting()) kiting++;
                     if(ai.wantsAir() || ai.flying()) flying++;
                     if(ai.baiting()) waiting++;
+                    if(ai.cutting()) cutting++;
                 }
             }
         }
@@ -150,6 +156,18 @@ public class Hud{
         if(brain.uses(Tactic.pincers)) appendPincers();
         if(brain.uses(Tactic.sabotage)) appendRaids();
         if(brain.uses(Tactic.rotation)) text.append(Core.bundle.format("rampant.hud.rotation", mending)).append('\n');
+        if(brain.uses(Tactic.vanguard)){
+            text.append(Core.bundle.format("rampant.hud.vanguard", bearers, stripped)).append('\n');
+        }
+        if(brain.uses(Tactic.midline)) text.append(Core.bundle.format("rampant.hud.midline", middle)).append('\n');
+        if(brain.uses(Tactic.perimeter)){
+            text.append(Core.bundle.format("rampant.hud.perimeter", brain.squads.perimeter.besieging(),
+                brain.squads.perimeter.escorting())).append('\n');
+        }
+        if(brain.uses(Tactic.cutSupply)) text.append(Core.bundle.format("rampant.hud.cutting", cutting)).append('\n');
+        if(brain.uses(Tactic.tease)){
+            text.append(Core.bundle.format("rampant.hud.teases", brain.squads.teases.count())).append('\n');
+        }
         if(brain.uses(Tactic.hunt)){
             int hunters = 0;
             for(Hunts.Hunt hunt : brain.squads.hunts.list()) hunters += hunt.hunters().size;

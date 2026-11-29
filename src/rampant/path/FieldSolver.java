@@ -31,6 +31,12 @@ public final class FieldSolver{
      */
     public void solve(int width, int height, int[] cost, int[] sources, int sourceCount, int[] sourceDist,
                       boolean diagonal, int[] dist, int[] owner){
+        solve(width, height, cost, sources, sourceCount, sourceDist, diagonal, dist, owner, null);
+    }
+
+    /** @param steps если не null - сколько шагов до цели по той самой дороге, что и {@code dist} */
+    public void solve(int width, int height, int[] cost, int[] sources, int sourceCount, int[] sourceDist,
+                      boolean diagonal, int[] dist, int[] owner, char[] steps){
         int length = width * height;
         Arrays.fill(dist, 0, length, unreachable);
         if(owner != null) Arrays.fill(owner, 0, length, -1);
@@ -43,6 +49,7 @@ public final class FieldSolver{
             if(start >= dist[node]) continue;
             dist[node] = start;
             if(owner != null) owner[node] = i;
+            if(steps != null) steps[node] = 0;
             push(start, node);
         }
 
@@ -73,6 +80,7 @@ public final class FieldSolver{
                 if(through < 0 || through >= dist[next]) continue;
                 dist[next] = through;
                 if(owner != null) owner[next] = owner[node];
+                if(steps != null) steps[next] = (char)Math.min(steps[node] + 1, Character.MAX_VALUE);
                 push(through, next);
             }
         }

@@ -18,6 +18,7 @@ import rampant.*;
 import rampant.intel.*;
 import rampant.logic.*;
 import rampant.squad.*;
+import rampant.util.*;
 
 import static mindustry.Vars.*;
 
@@ -116,7 +117,7 @@ final class KiteSteering{
     }
 
     static boolean hitsGround(Weapon weapon){
-        return weapon.controllable && weapon.aiControllable && !weapon.noAttack && weapon.bullet.collidesGround;
+        return Arms.hitsGround(weapon);
     }
 
     /** Проходит ли выстрел сквозь силовой щит: лазеры и лучи он не ловит, а рельса бьёт мгновенно. */
@@ -137,7 +138,7 @@ final class KiteSteering{
         return power * unit.damageMultiplier() * state.rules.unitDamage(unit.team) * unit.reloadMultiplier;
     }
 
-    private static boolean turnsToTarget(Unit unit){
+    static boolean turnsToTarget(Unit unit){
         return unit.type.omniMovement || unit instanceof Mechc;
     }
 
@@ -223,7 +224,7 @@ final class KiteSteering{
         return true;
     }
 
-    private static void drive(Unit unit, Vec2 movement){
+    static void drive(Unit unit, Vec2 movement){
         if(!turnsToTarget(unit)){
             float angle = movement.angle();
             unit.lookAt(angle);
